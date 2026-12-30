@@ -17,11 +17,11 @@ public static class LocalDemo
                 || h.StartsWith("X-Forwarded-", StringComparison.OrdinalIgnoreCase));
     }
 
-    public static void UseLocalDemo(this WebApplication app)
+    public static void UseDemo(this WebApplication app, bool hosted)
     {
         app.Use(async (context, next) =>
         {
-            if (!IsLocal(context))
+            if (hosted ? !context.Request.IsHttps : !IsLocal(context))
             {
                 context.Response.StatusCode = StatusCodes.Status403Forbidden;
                 return;
@@ -45,32 +45,8 @@ public static class LocalDemo
             await next(context);
         });
 
-        // Only the local operator has this shortcut. Never expose the token in a URL.
-        var secret = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
-        var directory = Directory.CreateDirectory(Path.Combine(app.Environment.ContentRootPath, "artifacts"));
-        var shortcut = Path.Combine(directory.FullName, "staff.html");
-        File.WriteAllText(shortcut, $$"""
-            <!doctype html><html lang="en"><meta charset="utf-8"><title>Guruvayur Events staff</title>
-            <style>body{background:#fff8eb;color:#681c32;text-align:center;margin:15vh auto;font:18px system-ui}
-            button{padding:1em 2em;color:white;background:#176b58;border:0;border-radius:8px;font:inherit}</style>
-            <h1>Guruvayur Events</h1><p>Private staff shortcut · Local demo</p>
-            <form method="post" action="http://127.0.0.1:5100/demo-staff">
-            <input type="hidden" name="key" value="{{secret}}">
-            <button>Open staff dashboard</button></form></html>
-            """);
-        if (!OperatingSystem.IsWindows())
-            File.SetUnixFileMode(shortcut, UnixFileMode.UserRead | UnixFileMode.UserWrite);
-
-        app.MapPost("/demo-staff", async (HttpContext context) =>
-        {
-            if (!context.Request.HasFormContentType || (await context.Request.ReadFormAsync())["key"].ToString() != secret)
-                return Results.LocalRedirect("/staff-access?expired=true");
-            var identity = new ClaimsIdentity(
-                [new Claim(ClaimTypes.NameIdentifier, "local-demo"), new Claim(ClaimTypes.Name, "Demo Admin"),
-                 new Claim(ClaimTypes.Role, "Administrator")], "LocalDemo");
-            await context.SignInAsync("LocalDemo", new ClaimsPrincipal(identity), new AuthenticationProperties { IsPersistent = true });
-            return Results.LocalRedirect("/admin");
-        });
+        if (hosted) MapHostedLogin(app);
+        else MapLocalShortcut(app);
 
         app.MapPost("/admin/sign-out", async (HttpContext context, IAntiforgery antiforgery) =>
         {
@@ -111,6 +87,57 @@ public static class LocalDemo
             };
             var result = store.Apply(operation, form);
             return Results.LocalRedirect($"/admin{section}?result={result}");
+        });
+    }
+
+    private static void MapHostedLogin(WebApplication app)
+    {
+        var expected = Convert.FromHexString(app.Configuration["HostedDemo:PasswordHash"]
+            ?? throw new InvalidOperationException("Missing preview password hash."));
+        if (expected.Length != 32) throw new InvalidOperationException("Invalid preview password hash.");
+
+        app.MapPost("/staff-login", async (HttpContext context, IAntiforgery antiforgery) =>
+        {
+            if (!await antiforgery.IsRequestValidAsync(context)) return Results.BadRequest();
+            var password = (await context.Request.ReadFormAsync())["password"].ToString();
+            var hash = SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(password));
+            if (!CryptographicOperations.FixedTimeEquals(expected, hash))
+                return Results.LocalRedirect("/staff-access?expired=true");
+            var identity = new ClaimsIdentity(
+                [new Claim(ClaimTypes.NameIdentifier, "preview-admin"), new Claim(ClaimTypes.Name, "Demo Admin"),
+                 new Claim(ClaimTypes.Role, "Administrator")], "LocalDemo");
+            await context.SignInAsync("LocalDemo", new ClaimsPrincipal(identity));
+            return Results.LocalRedirect("/admin");
+        });
+    }
+
+    private static void MapLocalShortcut(WebApplication app)
+    {
+        // Only the local operator has this shortcut. Never expose the token in a URL.
+        var secret = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
+        var directory = Directory.CreateDirectory(Path.Combine(app.Environment.ContentRootPath, "artifacts"));
+        var shortcut = Path.Combine(directory.FullName, "staff.html");
+        File.WriteAllText(shortcut, $$"""
+            <!doctype html><html lang="en"><meta charset="utf-8"><title>Guruvayur Events staff</title>
+            <style>body{background:#fff8eb;color:#681c32;text-align:center;margin:15vh auto;font:18px system-ui}
+            button{padding:1em 2em;color:white;background:#176b58;border:0;border-radius:8px;font:inherit}</style>
+            <h1>Guruvayur Events</h1><p>Private staff shortcut · Local demo</p>
+            <form method="post" action="http://127.0.0.1:5100/demo-staff">
+            <input type="hidden" name="key" value="{{secret}}">
+            <button>Open staff dashboard</button></form></html>
+            """);
+        if (!OperatingSystem.IsWindows())
+            File.SetUnixFileMode(shortcut, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+
+        app.MapPost("/demo-staff", async (HttpContext context) =>
+        {
+            if (!context.Request.HasFormContentType || (await context.Request.ReadFormAsync())["key"].ToString() != secret)
+                return Results.LocalRedirect("/staff-access?expired=true");
+            var identity = new ClaimsIdentity(
+                [new Claim(ClaimTypes.NameIdentifier, "local-demo"), new Claim(ClaimTypes.Name, "Demo Admin"),
+                 new Claim(ClaimTypes.Role, "Administrator")], "LocalDemo");
+            await context.SignInAsync("LocalDemo", new ClaimsPrincipal(identity), new AuthenticationProperties { IsPersistent = true });
+            return Results.LocalRedirect("/admin");
         });
     }
 }

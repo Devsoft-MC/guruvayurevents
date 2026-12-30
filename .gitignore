@@ -13,3 +13,6 @@ artifacts/
 *.user
 *.suo
 
+
+.vercel/
+preview-data/

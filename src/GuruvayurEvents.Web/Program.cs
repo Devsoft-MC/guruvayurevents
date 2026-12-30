@@ -4,8 +4,9 @@ using Microsoft.AspNetCore.HttpOverrides;
 
 var builder = WebApplication.CreateBuilder(args);
 
-var demo = builder.Environment.IsDevelopment() && builder.Configuration.GetValue<bool>("LocalDemo:Enabled");
-if (demo)
+var hosted = builder.Environment.IsStaging() && builder.Configuration.GetValue<bool>("HostedDemo:Enabled");
+var local = builder.Environment.IsDevelopment() && builder.Configuration.GetValue<bool>("LocalDemo:Enabled");
+if (local || hosted)
 {
     builder.Services.AddMemoryCache();
     builder.Services.AddAuthentication("LocalDemo").AddCookie("LocalDemo", options =>
@@ -13,11 +14,12 @@ if (demo)
         options.Cookie.Name = "Guruvayur.DemoStaff";
         options.Cookie.Path = "/admin";
         options.Cookie.SameSite = SameSiteMode.Lax;
-        options.ExpireTimeSpan = TimeSpan.FromDays(14);
+        options.ExpireTimeSpan = hosted ? TimeSpan.FromHours(4) : TimeSpan.FromDays(14);
+        if (hosted) options.Cookie.SecurePolicy = CookieSecurePolicy.Always;
     });
-    builder.WebHost.UseUrls("http://127.0.0.1:5100");
+    if (local) builder.WebHost.UseUrls("http://127.0.0.1:5100");
     builder.Services.AddSingleton(new DemoStore(Path.Combine(builder.Environment.ContentRootPath,
-        "artifacts", "local-demo.json"), builder.Configuration.GetRequiredSection("InHouse").Get<InHouseServices>()
+        "artifacts", hosted ? "hosted-demo.json" : "local-demo.json"), builder.Configuration.GetRequiredSection("InHouse").Get<InHouseServices>()
         ?? throw new InvalidOperationException("In-house services must be configured.")));
 }
 
@@ -25,7 +27,8 @@ builder.Services.AddRazorComponents();
 builder.Services.AddHealthChecks();
 builder.Services.Configure<ForwardedHeadersOptions>(options =>
 {
-    options.ForwardedHeaders = ForwardedHeaders.XForwardedFor
+    if (hosted) options.ForwardedHeaders = ForwardedHeaders.XForwardedProto;
+    else options.ForwardedHeaders = ForwardedHeaders.XForwardedFor
         | ForwardedHeaders.XForwardedProto
         | ForwardedHeaders.XForwardedHost;
     options.KnownIPNetworks.Clear();
@@ -34,9 +37,15 @@ builder.Services.Configure<ForwardedHeadersOptions>(options =>
 
 var app = builder.Build();
 
-if (demo)
+if (local || hosted)
 {
-    app.UseLocalDemo();
+    if (hosted)
+    {
+        app.UseExceptionHandler("/error");
+        // The container port is loopback-only and Nginx terminates HTTPS.
+        app.UseForwardedHeaders();
+    }
+    app.UseDemo(hosted);
     app.UseBaskets();
 }
 else
@@ -53,7 +62,7 @@ else
     });
 }
 
-if (!app.Environment.IsDevelopment())
+if (!hosted && !app.Environment.IsDevelopment())
 {
     app.UseExceptionHandler("/error", createScopeForErrors: true);
     app.UseHsts();

@@ -1,0 +1,10 @@
+{
+  "outputDirectory": "deploy/vercel",
+  "headers": [
+    { "source": "/(.*)", "headers": [{ "key": "X-Robots-Tag", "value": "noindex, nofollow" }] }
+  ],
+  "rewrites": [
+    { "source": "/", "destination": "https://origin.guruvayurevents.com/" },
+    { "source": "/:path*", "destination": "https://origin.guruvayurevents.com/:path*" }
+  ]
+}

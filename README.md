@@ -560,3 +560,11 @@ The production Nginx template is `deploy/nginx/guruvayurevents.conf`. Do not
 enable its TLS server blocks until the Let's Encrypt certificate exists. VPS
 capacity, occupied ports, existing Nginx sites, firewall rules and backup storage
 must be audited before the first production deployment.
+
+### Hosted client preview
+
+The Vercel project serves only the files in `deploy/vercel` and forwards application requests to `https://origin.guruvayurevents.com`. Keep that hostname pointed at Contabo. GitHub pushes can update the Vercel routing configuration. The .NET application requires a separate Contabo deployment.
+
+Run the preview from a dedicated directory on the VPS using `docker compose -f compose.preview.yaml up -d --build`. Before the first start, create `preview-data` owned by UID 1654 and seed `preview-data/hosted-demo.json` with a writable copy of `docs/demo/guruvayur-demo.json` owned by the same user. Keep the directory private and preserve it across updates. Supply `PREVIEW_PASSWORD_HASH` in the server's private .env file as the SHA-256 hex digest of a randomly generated 32-byte, URL-safe encoded password without a trailing newline. Keep the password in a private password manager. Use a fresh random value for each rotation and recreate the container.
+
+The hosted mode requires Staging and HostedDemo__Enabled=true. Nginx terminates TLS, sets X-Forwarded-Proto to https and proxies the web routes to 127.0.0.1:4110. Keep the port private. Verify /health/live, /services/stays, /_framework/blazor.web.js and /admin before sharing. The preview uses fictional data, simulated transactions and a single shared staff password. Never use this configuration for real customers.

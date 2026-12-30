@@ -1,0 +1,16 @@
+name: guruvayurevents-preview
+services:
+  web:
+    build:
+      context: .
+      dockerfile: src/GuruvayurEvents.Web/Dockerfile
+    environment:
+      ASPNETCORE_ENVIRONMENT: Staging
+      ASPNETCORE_HTTP_PORTS: 8080
+      HostedDemo__Enabled: "true"
+      HostedDemo__PasswordHash: ${PREVIEW_PASSWORD_HASH:?Set a hash of a randomly generated 32-byte password}
+    volumes:
+      - ./preview-data:/app/artifacts
+    ports:
+      - "127.0.0.1:4110:8080"
+    restart: unless-stopped

@@ -1,7 +1,25 @@
 @page "/staff-access"
 @inject IServiceProvider Services
 
-@if (Services.GetService<DemoStore>() != null)
+@inject IWebHostEnvironment Environment
+@if (Environment.IsStaging() && Services.GetService<DemoStore>() != null)
+{
+    <PageTitle>Staff access | Guruvayur Events</PageTitle>
+    <div class="storefront staff-access">
+        <h1>Staff access</h1>
+        @if (Expired == "true")
+        {
+            <p role="alert">Incorrect password. Please try again.</p>
+        }
+        <form method="post" action="/staff-login" data-enhance="false">
+            <AntiforgeryToken />
+            <label>Preview password<input type="password" name="password" autocomplete="current-password" required /></label>
+            <button>Sign in</button>
+        </form>
+        <a href="/">Return to customer website</a>
+    </div>
+}
+else if (Services.GetService<DemoStore>() != null)
 {
     <PageTitle>Staff access | Guruvayur Events</PageTitle>
     <div class="storefront staff-access">

@@ -1,5 +1,10 @@
 @inherits LayoutComponentBase
 
+@inject IWebHostEnvironment Environment
+@if (Environment.IsStaging())
+{
+    <aside style="background:#681c32;color:white;padding:.5rem;text-align:center;font-size:.9rem">Client preview · Sample listings and simulated bookings only. Use fictional details.</aside>
+}
 <header class="site-header">
     <a class="brand-lockup" href="/" aria-label="Guruvayur Events by Ambadi Flowermart">
         <span class="brand-name">Guruvayur Events</span>
