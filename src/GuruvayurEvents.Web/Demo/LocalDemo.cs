@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Authentication;
 using System.Security.Cryptography;
 using System.Net;
@@ -92,23 +93,25 @@ public static class LocalDemo
 
     private static void MapHostedLogin(WebApplication app)
     {
-        var expected = Convert.FromHexString(app.Configuration["HostedDemo:PasswordHash"]
-            ?? throw new InvalidOperationException("Missing preview password hash."));
-        if (expected.Length != 32) throw new InvalidOperationException("Invalid preview password hash.");
+        const string username = "admin";
+        var hasher = new PasswordHasher<string>();
+        var expected = app.Configuration["HostedDemo:PasswordHash"]
+            ?? throw new InvalidOperationException("Missing preview password hash.");
 
         app.MapPost("/staff-login", async (HttpContext context, IAntiforgery antiforgery) =>
         {
             if (!await antiforgery.IsRequestValidAsync(context)) return Results.BadRequest();
-            var password = (await context.Request.ReadFormAsync())["password"].ToString();
-            var hash = SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(password));
-            if (!CryptographicOperations.FixedTimeEquals(expected, hash))
+            var form = await context.Request.ReadFormAsync();
+            var password = form["password"].ToString();
+            if (form["username"].ToString() != username || password.Length is 0 or > 256 ||
+                hasher.VerifyHashedPassword(username, expected, password) == PasswordVerificationResult.Failed)
                 return Results.LocalRedirect("/staff-access?expired=true");
             var identity = new ClaimsIdentity(
-                [new Claim(ClaimTypes.NameIdentifier, "preview-admin"), new Claim(ClaimTypes.Name, "Demo Admin"),
+                [new Claim(ClaimTypes.NameIdentifier, "preview-admin"), new Claim(ClaimTypes.Name, username),
                  new Claim(ClaimTypes.Role, "Administrator")], "LocalDemo");
             await context.SignInAsync("LocalDemo", new ClaimsPrincipal(identity));
             return Results.LocalRedirect("/admin");
-        });
+        }).RequireRateLimiting("staff-login");
     }
 
     private static void MapLocalShortcut(WebApplication app)

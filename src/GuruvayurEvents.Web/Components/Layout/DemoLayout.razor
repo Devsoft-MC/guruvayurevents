@@ -1,3 +1,4 @@
+@inject IWebHostEnvironment Environment
 @inherits LayoutComponentBase
 <div class="desk">
     <aside>
@@ -26,7 +27,7 @@
         </form>
     </aside>
     <div class="workspace">
-        <div class="topline"><span class="mode">Demo</span><span>Demo Admin <b>DA</b></span></div>
+        <div class="topline"><span class="mode">Demo</span><span>@(Environment.IsStaging() ? "admin" : "Demo Admin") <b>@(Environment.IsStaging() ? "A" : "DA")</b></span></div>
         @Body
         <p class="note">Sample records only · Saved on this computer · No live payments</p>
     </div>

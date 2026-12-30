@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.RateLimiting;
 using GuruvayurEvents.Web.Demo;
 using GuruvayurEvents.Web.Components;
 using Microsoft.AspNetCore.HttpOverrides;
@@ -6,6 +7,18 @@ var builder = WebApplication.CreateBuilder(args);
 
 var hosted = builder.Environment.IsStaging() && builder.Configuration.GetValue<bool>("HostedDemo:Enabled");
 var local = builder.Environment.IsDevelopment() && builder.Configuration.GetValue<bool>("LocalDemo:Enabled");
+if (hosted)
+{
+    builder.Services.AddRateLimiter(options =>
+    {
+        options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+        options.AddFixedWindowLimiter("staff-login", limit =>
+        {
+            limit.PermitLimit = 15;
+            limit.Window = TimeSpan.FromMinutes(1);
+        });
+    });
+}
 if (local || hosted)
 {
     builder.Services.AddMemoryCache();
@@ -44,6 +57,7 @@ if (local || hosted)
         app.UseExceptionHandler("/error");
         // The container port is loopback-only and Nginx terminates HTTPS.
         app.UseForwardedHeaders();
+        app.UseRateLimiter();
     }
     app.UseDemo(hosted);
     app.UseBaskets();

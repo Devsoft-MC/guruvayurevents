@@ -8,7 +8,7 @@ services:
       ASPNETCORE_ENVIRONMENT: Staging
       ASPNETCORE_HTTP_PORTS: 8080
       HostedDemo__Enabled: "true"
-      HostedDemo__PasswordHash: ${PREVIEW_PASSWORD_HASH:?Set a hash of a randomly generated 32-byte password}
+      HostedDemo__PasswordHash: ${PREVIEW_PASSWORD_HASH:?Set the ASP.NET Core Identity password hash for admin}
     volumes:
       - ./preview-data:/app/artifacts
     ports:

@@ -9,11 +9,12 @@
         <h1>Staff access</h1>
         @if (Expired == "true")
         {
-            <p role="alert">Incorrect password. Please try again.</p>
+            <p role="alert">Incorrect username or password. Please try again.</p>
         }
         <form method="post" action="/staff-login" data-enhance="false">
             <AntiforgeryToken />
-            <label>Preview password<input type="password" name="password" autocomplete="current-password" required /></label>
+            <label>Username<input type="text" name="username" autocomplete="username" required /></label>
+            <label>Password<input type="password" name="password" autocomplete="current-password" required /></label>
             <button>Sign in</button>
         </form>
         <a href="/">Return to customer website</a>
