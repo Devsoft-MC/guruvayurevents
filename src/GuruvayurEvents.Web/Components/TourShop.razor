@@ -1,0 +1,125 @@
+@using System.Globalization
+@{
+    var path = Staff ? "/admin/tours" : "/services/tours";
+    var tour = Tour.All.FirstOrDefault(t => t.Slug == Package);
+    var group = TourCategory.All.FirstOrDefault(c => c.Key == Category);
+    var overview = string.IsNullOrWhiteSpace(Search) && string.IsNullOrEmpty(Category);
+    var matches = Tour.All.Where(t => (string.IsNullOrEmpty(Category) || t.Category == Category)
+        && (string.IsNullOrWhiteSpace(Search) || $"{t.Title} {t.Route} {t.Group.Name} {t.Vehicle}".Contains(Search.Trim(), StringComparison.OrdinalIgnoreCase))).ToArray();
+}
+<div class="tour-shop">
+    @if (Staff)
+    {
+        <div class="line"><strong>@Operator</strong><a href="/admin/tours#fleet">Vehicles &amp; drivers</a><a href="/admin/tours#requests">Trip schedule ↓</a></div>
+    }
+    @if (tour != null)
+    {
+        <a href="@path">← All trips</a><span> / </span><a href="@($"{path}?category={tour.Category}")">@tour.Group.Name</a>
+        <article class="flower-detail">
+            <div>
+                <img src="@tour.Image" alt="@tour.Title" />
+                <div class="trip-car">
+                    <img src="@($"/demo/tours-{tour.Type.Photo}.jpg")" alt="@tour.Vehicle" />
+                    <div><strong>@tour.Vehicle</strong><br />@tour.Type.Seats seats · @tour.Type.Bags bags</div>
+                </div>
+                <small>Illustrative photos and fares · Local demo</small>
+            </div>
+            <div>
+                <span class="eyebrow">@Operator · @tour.Hours hours</span>
+                <h2>@tour.Title</h2>
+                <p>@tour.Route</p>
+                @if (tour.Fare > 0) { <p><strong>@BookingList.Money(tour.Fare) per vehicle</strong> · Sample fare</p> }
+                <form method="post" action="@(Staff ? "/admin/action/trip-request" : tour.Fare > 0 ? "/booking/now" : "/booking/add")">
+                    <AntiforgeryToken />
+                    <input type="hidden" name="service" value="tours" />
+                    <input type="hidden" name="package" value="@tour.Slug" />
+                    @if (Staff)
+                    {
+                        <label class="wide">Guest alias<input name="name" required maxlength="80" /></label>
+                    }
+                    else
+                    {
+                        <input type="hidden" name="revision" value="@Context.Basket()?.Revision" />
+                    }
+                    <label>Travel date<input name="day" type="date" required min="@Iso(DemoData.Today)" value="@Iso(DemoData.Today.AddDays(1))" /></label>
+                    <label>Pickup time (IST)<input name="time" type="time" required value="09:00" /></label>
+                    <label>Pickup point<input name="pickup" required maxlength="120" /></label>
+                    <label>Drop-off point<input name="drop" required maxlength="120" /></label>
+                    <label>Passengers<input name="passengers" type="number" min="1" max="@tour.Type.Seats" required value="1" /></label>
+                    <label>Bags<input name="bags" type="number" min="0" max="@tour.Type.Bags" required value="0" /></label>
+                    <label class="wide">Trip notes (optional)<textarea name="details" rows="2" maxlength="200" placeholder="Stops, train or flight details, special requests"></textarea></label>
+                    <small class="wide">Transport only. Staff confirm the route, fare and availability. Use fictional details. @(Staff ? "" : "Review and submit in your basket.")</small>
+                    <button class="wide">@(Staff ? "Create trip request" : tour.Action)</button>
+                </form>
+            </div>
+        </article>
+    }
+    else
+    {
+        @if (overview && !Staff)
+        {
+            <div class="tour-banner">
+                <div>
+                    <span>Private travel · Guruvayur</span>
+                    <h2>@Operator</h2>
+                    <p>Arrange a station pickup, bring your wedding guests together or take the scenic route through the hills.</p>
+                </div>
+            </div>
+        }
+        @if (!overview)
+        {
+            <a href="@path">← All trips</a>
+            <h2>@(group?.Name ?? "Find a trip")</h2>
+        }
+        <form method="get" class="catalogue-search" action="@path">
+            <label>Destination or vehicle<input name="search" type="search" value="@Search" placeholder="Mysuru, airport, minibus…" /></label>
+            <label>Type of trip<select name="category">
+                <option value="">All categories</option>
+                @foreach (var c in TourCategory.All)
+                {
+                    <option value="@c.Key" selected="@(c == group)">@c.Name</option>
+                }
+            </select></label>
+            <button>Search</button><a href="@path">Clear</a>
+        </form>
+        <div class="line"><strong>@(overview ? "Choose your trip" : $"{matches.Length} results")</strong><small>Illustrative photos and sample fares</small></div>
+        @if (!overview && matches.Length == 0) { <p>No trips found. Try a different destination or vehicle.</p> }
+        <div class="flower-grid @(overview ? "flower-categories" : "trip-results")">
+            @if (overview)
+            {
+                @foreach (var c in TourCategory.All)
+                {
+                    <a href="@($"{path}?category={c.Key}")">
+                        <img src="@($"/demo/tours-{c.Photo}.jpg")" alt="" />
+                        <div><h2>@c.Name</h2><p>@c.Description</p><strong>Explore →</strong></div>
+                    </a>
+                }
+            }
+            else
+            {
+                @foreach (var ride in matches)
+                {
+                    <a href="@($"{path}?package={ride.Slug}")">
+                        <img src="@ride.Image" alt="" />
+                        <div>
+                            <small>@ride.Vehicle · @ride.Type.Seats seats · @ride.Type.Bags bags</small>
+                            <h2>@ride.Title</h2>
+                            <p>@ride.Route · @ride.Hours h</p>
+                            @if (ride.Fare > 0) { <p>@BookingList.Money(ride.Fare) per vehicle</p> }
+                            <strong>@(Staff ? "Create request" : ride.Action) →</strong>
+                        </div>
+                    </a>
+                }
+            }
+        </div>
+    }
+</div>
+@code {
+    [Parameter, EditorRequired] public string Operator { get; set; } = "";
+    [Parameter] public bool Staff { get; set; }
+    [CascadingParameter] private HttpContext Context { get; set; } = default!;
+    [SupplyParameterFromQuery] public string? Category { get; set; }
+    [SupplyParameterFromQuery] public string? Search { get; set; }
+    [SupplyParameterFromQuery] public string? Package { get; set; }
+    private static string Iso(DateOnly date) => date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+}

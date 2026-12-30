@@ -1,0 +1,32 @@
+<section id="fleet">
+    <h2>Vehicles &amp; drivers</h2>
+    <form method="post" action="/admin/action/fleet-add">
+        <AntiforgeryToken />
+        <label>Driver alias or vehicle ID<input required name="name" maxlength="50" /></label>
+        <label>Type<select name="kind">
+            <option>Driver</option>
+            @foreach (var v in VehicleType.All)
+            {
+                <option value="@v.Name">@v.Name · @v.Seats seats · @v.Bags bags</option>
+            }
+        </select></label>
+        <button>Add to roster</button>
+    </form>
+    <details>
+        <summary>Manage roster (@Data.Fleet.Length)</summary>
+        @foreach (var member in Data.Fleet)
+        {
+            <div class="line">
+                <strong>@member.Name</strong><span>@member.Kind · @(member.Active ? "Active" : "Paused")</span>
+                <form method="post" action="@(member.Active ? "/admin/action/fleet-pause" : "/admin/action/fleet-resume")">
+                    <AntiforgeryToken />
+                    <input type="hidden" name="name" value="@member.Name" />
+                    <button>@(member.Active ? "Pause" : "Resume")</button>
+                </form>
+            </div>
+        }
+    </details>
+</section>
+@code {
+    [Parameter, EditorRequired] public DemoData Data { get; set; } = default!;
+}

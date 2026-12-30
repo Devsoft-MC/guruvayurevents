@@ -1,0 +1,48 @@
+Create one downloadable UTF-8 JSON file named guruvayur-demo.json for the Guruvayur Events local Blazor demo. Use the attached example as a template if provided. Produce the entire file, with no comments, Markdown fences, ellipses or additional fields. Use a script to generate and validate the data if possible. Do not connect to any database, run SQL or change the app.
+
+Create 20 fictional bookings for each of seven services, 140 bookings total. Include the linked vendor and room records below. Use invented customer aliases and fictional business names prefixed with "Demo". Use realistic Guruvayur event scenarios. All prices are simulated whole Indian rupees. Never include real customer information, contact details, credentials, bank data, identity documents or real vendor listings.
+
+Follow this exact case-sensitive JSON structure. These rows illustrate the format only. Replace the dates, expand the arrays and include every referenced record.
+{
+  "Vendors": [
+    {"Id":1,"Name":"Demo Lotus Court","Service":"Accommodation","Approved":true},
+    {"Id":5,"Name":"Demo Jasmine Hall","Service":"Wedding halls","Approved":true}
+  ],
+  "Rooms": [
+    {"Id":1,"VendorId":1,"Property":"Demo Lotus Court","Type":"Double","Quantity":4,"Rate":2200}
+  ],
+  "Stays": [
+    {"Id":1001,"RoomId":1,"Guest":"Test guest 01","Arrival":"2030-01-10","Departure":"2030-01-12","Rate":2200,"Status":"Confirmed","Paid":false}
+  ],
+  "Requests": [
+    {"Id":1,"Service":"flowers","Customer":"Test guest 01","Day":"2030-01-11","Details":"Two jasmine garlands for pickup at 07:30","Total":1200,"Status":"Pending","VendorId":null,"Paid":false},
+    {"Id":41,"Service":"halls","Customer":"Test guest 01","Day":"2030-01-11","Details":"Demo Jasmine Hall, 09:00–13:00, 120 guests","Total":25000,"Status":"Confirmed","VendorId":5,"Paid":true}
+  ]
+}
+
+Use consecutive integer IDs without gaps within each array. Dates must be YYYY-MM-DD. Use today in India as the start of a 60-day test window. Spread service dates and arrivals across the window with pending and confirmed work in the first week. Departure must be 1–5 nights after arrival. Use JSON booleans true and false and literal null. Keep names within 80 characters, room types within 60 and request details within 250. Use positive integers for money without currency symbols or commas.
+
+Vendors — 20 records. Use these exact Service values and ID ranges. Approve the first three vendors of each group and leave the fourth unapproved. Names must be unique ignoring case.
+1–4 Accommodation
+5–8 Wedding halls
+9–12 Bridal makeup
+13–16 Photography
+17–20 Catering
+
+Rooms — 20 distinct property and room type combinations, IDs 1–20. Use only approved accommodation vendors 1–3. Quantity is 1–10 rooms and Rate is the nightly rate from 800 to 15000.
+
+Stays — 20 accommodation bookings, IDs 1001–1020. Use an existing RoomId and copy its nightly Rate. Each stay occupies one room. Confirmed stays cannot exceed Quantity on any night. The departure date is excluded. Include a pending request competing for a confirmed single-unit room so we can test rejection. Do not add accommodation to Requests.
+
+Requests — 120 records, 20 per service. Use the lowercase service keys below. Include specific, varied details and a total quote from 100 to 1000000. Avoid overlapping confirmed assignments for a vendor.
+1–20 flowers — Ambadi Flowers operates this service. Include flower type, quantity, pickup or delivery and time.
+21–40 tours — Vinayaka Tours operates this service. Include pickup, destination, time, vehicle category and passenger count.
+41–60 halls — include venue, time slot and guest count. Confirmed VendorId must be 5, 6 or 7.
+61–80 makeup — include package, appointment time and venue. Confirmed VendorId must be 9, 10 or 11.
+81–100 photography — include venue, coverage duration and deliverables. Confirmed VendorId must be 13, 14 or 15.
+101–120 catering — include menu, guest count, dietary needs and service time. Confirmed VendorId must be 17, 18 or 19.
+
+Ambadi Flowers and Vinayaka Tours share an owner. Never add them to Vendors. Always set VendorId to null for flowers and tours. For all other Requests use null for pending and cancelled records, and the matching approved vendor for confirmed records.
+
+In each group of 20, create 8 Pending, 10 Confirmed and 2 Cancelled. Set Paid to true for exactly 5 confirmed bookings per group and false for all others. Only use these exact Status strings. Do not create a separate payments array. Use the same customer alias across a few related services for a wedding. Each service still needs its own record.
+
+Before returning the file, parse it and verify the counts, unique IDs, field types, vendor categories, room references, capacity, dates and payment rules. Expected dashboard totals are 56 pending, 70 confirmed, 14 cancelled, 35 paid and 5 vendors awaiting approval. Fix any errors before returning the downloadable file.

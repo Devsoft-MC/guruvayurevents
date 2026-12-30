@@ -1,0 +1,33 @@
+@inherits LayoutComponentBase
+<div class="desk">
+    <aside>
+        <a href="/admin" class="wordmark">
+            <svg viewBox="0 0 48 48" width="42" height="42" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
+                <path d="M24 39Q5 22 24 4Q43 22 24 39ZM24 39Q5 37 4 14Q16 15 24 39Q32 15 44 14Q43 37 24 39ZM6 40Q24 47 42 40"/>
+            </svg>
+            <span>Guruvayur<br/>Events</span>
+        </a>
+        <nav aria-label="Administration">
+            <NavLink href="/admin" Match="NavLinkMatch.All">Overview</NavLink>
+            <NavLink href="/admin/bookings">Bookings</NavLink>
+            <NavLink href="/admin/payments">Payments</NavLink>
+            <span class="nav-label">Services</span>
+            @foreach (var service in DemoService.All)
+            {
+                <NavLink href="@($"/admin/{service.Key}")"><ServiceIcon Service="service" />@service.Title</NavLink>
+            }
+            <span class="nav-label">Administration</span>
+            <NavLink href="/admin/vendors">Vendor directory</NavLink>
+        </nav>
+        <a href="/" class="preview">View website ↗</a>
+        <form method="post" action="/admin/sign-out">
+            <AntiforgeryToken />
+            <button>Sign out</button>
+        </form>
+    </aside>
+    <div class="workspace">
+        <div class="topline"><span class="mode">Local demo</span><span>Demo Admin <b>DA</b></span></div>
+        @Body
+        <p class="note">Sample records only · Saved on this computer · No live payments</p>
+    </div>
+</div>

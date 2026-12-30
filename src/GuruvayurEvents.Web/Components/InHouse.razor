@@ -1,0 +1,14 @@
+<section>
+    <h2>In-house services</h2>
+    <div class="line">
+        <div><strong>@Operations.Flowers</strong><small>Flowers &amp; Decorations</small></div>
+        <span class="badge">Platform owner</span>
+    </div>
+    <div class="line">
+        <div><strong>@Operations.Transportation</strong><small>Tours &amp; transportation</small></div>
+        <span class="badge">Same owner</span>
+    </div>
+</section>
+@code {
+    [Parameter, EditorRequired] public InHouseServices Operations { get; set; } = default!;
+}

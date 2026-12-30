@@ -1,0 +1,88 @@
+@page "/booking"
+<PageTitle>Booking basket | Guruvayur Events</PageTitle>
+@if (Context.Basket() is { } basket)
+{
+    var quotes = basket.Items.Count(i => i.Amount == 0);
+    <div class="storefront basket">
+        <a href="/#our-services">← Browse services</a>
+        <h1>Booking basket</h1>
+        @if (basket.Receipt != null)
+        {
+            <section role="status">
+                <p class="eyebrow">Request received</p>
+                <h2>Booking reference @basket.Receipt</h2>
+                <p>Keep this reference. Staff will review each service separately. No payment has been taken.</p>
+            </section>
+        }
+        else if (Result != null)
+        {
+            <p role="status" class="notice @(Result is "added" or "removed" ? "" : "problem")">@Message</p>
+        }
+        @if (basket.Items.Length == 0)
+        {
+            @if (basket.Receipt == null) { <p>Your basket is empty. Choose a stay or a service to get started.</p> }
+            <a href="/services/stays">Explore accommodation →</a>
+        }
+        else
+        {
+            @foreach (var (index, item) in basket.Items.Index())
+            {
+                <article class="line">
+                    <div>
+                        <small>@item.Service</small>
+                        <h2>@item.Title</h2>
+                        <span>@item.Day.ToString("dd MMM yyyy")</span>
+                        @if (item.Key == "stays")
+                        {
+                            <span> – @item.Departure.ToString("dd MMM yyyy")</span>
+                            <small>@item.Adults adults · @item.Children children · Pay at property</small>
+                        }
+                        <p>@item.Details</p>
+                    </div>
+                    <strong>@(item.Amount > 0 ? BookingList.Money(item.Amount) : "Quote needed")</strong>
+                    <form method="post" action="/booking/remove">
+                        <AntiforgeryToken />
+                        <input type="hidden" name="revision" value="@basket.Revision" />
+                        <input type="hidden" name="index" value="@index" />
+                        <button class="cancel" aria-label="Remove @item.Title">Remove</button>
+                    </form>
+                </article>
+            }
+            <a href="/#our-services">+ Add another service</a>
+            <section id="checkout">
+                @if (quotes < basket.Items.Length)
+                {
+                    <div class="line"><h2>@(basket.Items.Any(i => i.Key != "stays" && i.Amount > 0) ? "Priced items subtotal (demo)" : "Accommodation subtotal")</h2><strong>@BookingList.Money(basket.Items.Sum(i => i.Amount))</strong></div>
+                }
+                @if (quotes > 0) { <p>Awaiting a quote for @quotes @(quotes == 1 ? "service" : "services"). Staff will provide pricing for these separately.</p> }
+                <p>One reference covers all items. Room availability is checked on submission. All services require staff confirmation.</p>
+                <form method="post" action="/booking/submit">
+                    <AntiforgeryToken />
+                    <input type="hidden" name="revision" value="@basket.Revision" />
+                    <label>Guest name (demo alias)<input name="name" required maxlength="80" /></label>
+                    <button>Submit booking request</button>
+                </form>
+            </section>
+        }
+    </div>
+}
+else { <h1>Booking unavailable</h1> }
+@code {
+    [CascadingParameter] private HttpContext Context { get; set; } = default!;
+    [SupplyParameterFromQuery] public string? Result { get; set; }
+    private string Message => Result switch
+    {
+        "added" => "Added to your booking.",
+        "removed" => "Item removed.",
+        "stale" => "Your basket changed or expired. Review it before continuing.",
+        "dates" => "Check the dates and choose a stay of 1–365 nights.",
+        "trip" => "Check the pickup, destination, passenger and bag limits, and a future departure time in India.",
+        "flowers" => "Check the flower option, quantity and future time in India. Delivery and setup require a location. Enter any budget in whole rupees.",
+        "capacity" => "Please choose a room that fits your group.",
+        "duplicate" => "This item is already in the basket.",
+        "unavailable" => "A provider or listing is unavailable. Remove that item and choose another.",
+        "sold-out" => "A room is sold out for these dates. Remove it and choose another room.",
+        "rate" => "A room rate changed. Remove the room and add it again to review the new price.",
+        _ => "Please check the request details and try again."
+    };
+}

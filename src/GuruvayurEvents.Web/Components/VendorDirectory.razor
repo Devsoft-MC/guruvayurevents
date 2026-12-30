@@ -1,0 +1,91 @@
+@{
+    var visible = Vendors.Where(v => (string.IsNullOrEmpty(Category) || Category == v.Service)
+        && (string.IsNullOrEmpty(Status) || Status == v.Status)
+        && (string.IsNullOrWhiteSpace(Search) || $"{v.Name} {v.Contact} {v.Email} {v.Phone}"
+            .Contains(Search.Trim(), StringComparison.OrdinalIgnoreCase)))
+        .OrderBy(v => v.Status != "Pending").ThenBy(v => v.Name).ToArray();
+}
+<div class="metrics">
+    <a href="/admin/vendors?status=Pending"><span>Pending review</span><strong>@Vendors.Count(v => v.Status == "Pending")</strong></a>
+    <a href="/admin/vendors?status=Approved"><span>Approved</span><strong>@Vendors.Count(v => v.Approved)</strong></a>
+    <a href="/admin/vendors?status=Paused"><span>Paused</span><strong>@Vendors.Count(v => v.Paused)</strong></a>
+</div>
+<section class="vendor-directory">
+    <details>
+        <summary>Register an external vendor</summary>
+        <form method="post" action="/admin/action/vendor">
+            <AntiforgeryToken />
+            <VendorFields />
+            <button>Register vendor</button>
+        </form>
+    </details>
+    <div class="line">
+        <h2>External vendors</h2>
+        <span>@Vendors.Count(v => v.Status == "Pending") awaiting approval</span>
+    </div>
+    <form method="get" action="/admin/vendors" class="filters">
+        <label>Search<input name="search" type="search" value="@Search" placeholder="Business or contact" /></label>
+        <label>Service<select name="category">
+            <option value="">All services</option>
+            @foreach (var category in DemoStore.ExternalServices)
+            { <option selected="@(Category == category)">@category</option> }
+        </select></label>
+        <label>Status<select name="status">
+            <option value="">All statuses</option>
+            @foreach (var status in new[] { "Pending", "Approved", "Paused" })
+            { <option selected="@(Status == status)">@status</option> }
+        </select></label>
+        <button>Filter</button>
+        <a href="/admin/vendors">Clear</a>
+    </form>
+    <p class="note">Showing @visible.Length of @Vendors.Length vendors · Contact details are visible only to staff.</p>
+    @foreach (var v in visible)
+    {
+        var bookings = Rows.Where(r => r.VendorId == v.Id).ToArray();
+        <article>
+            <div class="line">
+                <div><strong>@v.Name</strong><small>@v.Service · @bookings.Count(r => r.Status == "Confirmed") confirmed bookings</small></div>
+                <span class="badge @v.Status">@v.Status</span>
+                @if (v.Paused) { <DemoAction Operation="resume" Id="v.Id" Text="Resume" /> }
+                else if (!v.Approved) { <DemoAction Operation="approve" Id="v.Id" Text="Approve" /> }
+            </div>
+            <details>
+                <summary>Profile &amp; history</summary>
+                <form action="/admin/action/profile" method="post">
+                    <AntiforgeryToken />
+                    <VendorFields Record="v" />
+                    <button>Save profile</button>
+                </form>
+                @if (v.Approved)
+                {
+                    <p>Pausing hides this vendor’s listings and blocks new confirmations. Existing bookings remain unchanged.</p>
+                    <form method="post" action="/admin/action/pause">
+                        <AntiforgeryToken />
+                        <input type="hidden" name="id" value="@v.Id" />
+                        <label>Reason for pause<input name="reason" maxlength="200" required /></label>
+                        <button class="cancel">Pause vendor</button>
+                    </form>
+                }
+                <h3>Activity</h3>
+                @if (v.History.Length == 0) { <p>No changes recorded yet.</p> }
+                @foreach (var change in v.History.Reverse())
+                {
+                    <small>@change.At.ToOffset(TimeSpan.FromMinutes(330)).ToString("dd MMM yyyy HH:mm") IST · @ActionName(change.Action) @change.Reason</small>
+                }
+            </details>
+        </article>
+    }
+    @if (visible.Length == 0) { <p>No matching vendors. Try another filter.</p> }
+</section>
+@code {
+    [Parameter, EditorRequired] public Vendor[] Vendors { get; set; } = [];
+    [Parameter, EditorRequired] public BookingRow[] Rows { get; set; } = [];
+    [SupplyParameterFromQuery] public string? Category { get; set; }
+    [SupplyParameterFromQuery] public string? Status { get; set; }
+    [SupplyParameterFromQuery] public string? Search { get; set; }
+    private static string ActionName(string action) => action switch
+    {
+        "vendor" => "Registered", "profile" => "Updated profile", "approve" => "Approved",
+        "pause" => "Paused", "resume" => "Resumed", _ => action
+    };
+}

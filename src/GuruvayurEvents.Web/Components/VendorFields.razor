@@ -1,0 +1,17 @@
+<label>Business name<input name="name" value="@Record?.Name" maxlength="80" required /></label>
+@if (Record == null)
+{
+    <label>Service<select name="service">
+        @foreach (var category in DemoStore.ExternalServices) { <option>@category</option> }
+    </select></label>
+}
+else
+{
+    <input type="hidden" name="id" value="@Record.Id" />
+}
+<label>Contact person<input name="contact" value="@Record?.Contact" maxlength="80" /></label>
+<label>Phone<input type="tel" name="phone" value="@Record?.Phone" maxlength="25" /></label>
+<label>Email<input type="email" name="email" value="@Record?.Email" maxlength="150" /></label>
+@code {
+    [Parameter] public Vendor? Record { get; set; }
+}

@@ -1,0 +1,178 @@
+@page "/admin"
+@page "/admin/{Section}"
+@layout Layout.DemoLayout
+@using System.Globalization
+@inject IServiceProvider Services
+
+<PageTitle>@Title | Guruvayur Events</PageTitle>
+@if (Context?.User.Identity?.AuthenticationType == "LocalDemo" && Services.GetService<DemoStore>() is { } store)
+{
+    var data = store.Read();
+    var day = Date ?? DemoData.Today;
+    var rows = data.Bookings().OrderBy(r => r.Day).ToArray();
+    var external = data.Vendors.Where(store.IsExternal).ToArray();
+
+    <p class="eyebrow">Operations · Guruvayur</p>
+    <h1>@Title</h1>
+    @if (Result is not null)
+    {
+        <p role="status" class="notice @(Result == "saved" ? "" : "problem")">@Message</p>
+    }
+    @switch (Section)
+    {
+        case null:
+            <ServiceOverview Rows="rows" Vendors="external" Operations="store.Operations" />
+            <details><summary>Reset demo data</summary>
+                <form action="/admin/action/reset" method="post">
+                    <AntiforgeryToken />
+                    <label><input type="checkbox" name="reset" value="yes" required /> Replace all local changes with sample records</label>
+                    <button>Reset demo</button>
+                </form>
+            </details>
+            break;
+        case "tours":
+            <TourShop Staff="true" Operator="@store.Operations.Transportation" />
+            <Fleet Data="data" />
+            <section id="requests">
+                <h2>Trip schedule</h2>
+                <form method="get" action="/admin/tours#requests">
+                    <label>Departure date (IST)<input type="date" name="date" value="@(Date?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture))" /></label>
+                    <button>Filter trips</button><a href="/admin/tours#requests">All dates</a>
+                </form>
+                <p>Older free-text requests have no reserved vehicle or driver.</p>
+            </section>
+            var rides = rows.Where(r => r.Key == "tours" && (Date == null || Date == r.Day))
+                .OrderBy(r => r.Day).ThenBy(r => r.Trip?.Start);
+            <BookingList Rows="rides" Data="data" Service="Current" Vendors="external" Operations="store.Operations" />
+            break;
+        case "flowers":
+            <FlowerShop Staff="true" Operator="@store.Operations.Flowers" />
+            <section id="requests">
+                <h2>Flower schedule</h2>
+                <p>Times are in India (IST). Imported requests without a structured slot appear under All methods.</p>
+                <form method="get" action="/admin/flowers#requests">
+                    <label>Date<input type="date" name="date" value="@(Date?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture))" /></label>
+                    <label>Method<select name="method">
+                        <option value="">All methods</option>
+                        <option value="Setup" selected="@(Method == "Setup")">On-site setup</option>
+                        <option selected="@(Method == "Pickup")">Pickup</option>
+                        <option selected="@(Method == "Delivery")">Delivery</option>
+                    </select></label>
+                    <button>Filter schedule</button>
+                    <a href="/admin/flowers#requests">Clear</a>
+                </form>
+            </section>
+            var flowers = rows.Where(r => r.Key == "flowers" && (Date == null || r.Day == Date)
+                && (string.IsNullOrEmpty(Method) || r.Flowers?.Method == Method))
+                .OrderBy(r => r.Day).ThenBy(r => r.Flowers?.Time ?? TimeOnly.MaxValue);
+            <BookingList Rows="flowers" Service="Current" Vendors="external" Operations="store.Operations" />
+            break;
+        case "vendors":
+            <VendorDirectory Vendors="external" Rows="rows" />
+            <InHouse Operations="store.Operations" />
+            break;
+        case "rooms":
+            <section>
+                <h2>Add a room type</h2>
+                <form action="/admin/action/room" method="post">
+                    <AntiforgeryToken />
+                    <label>Approved vendor<select name="id">
+                        @foreach (var v in external.Where(v => v.Approved && v.Service == "Accommodation"))
+                        { <option value="@v.Id">@v.Name</option> }
+                    </select></label>
+                    <label>Property<input name="name" maxlength="80" required /></label>
+                    <label>Room type<input name="type" maxlength="60" required /></label>
+                    <label>Rooms<input type="number" name="quantity" min="1" max="1000" required /></label>
+                    <label>Nightly rate (₹)<input type="number" name="rate" min="1" max="1000000" required /></label>
+                    <button>Add room type</button>
+                </form>
+            </section>
+            <section>
+                <div class="line">
+                    <h2>Availability</h2>
+                    <form method="get" action="/admin/rooms">
+                        <label>Date<input type="date" name="date" value="@Iso(day)" required /></label>
+                        <button>Check</button>
+                    </form>
+                </div>
+                @foreach (var r in data.Rooms)
+                {
+                    <div class="line">
+                        <div><strong>@r.Property</strong><small>@r.Type · @data.Vendors.Single(v => v.Id == r.VendorId).Name</small></div>
+                        <span>@data.Available(r, day) of @r.Quantity free</span>
+                        <form method="post" action="/admin/action/rate">
+                            <AntiforgeryToken />
+                            <input type="hidden" name="id" value="@r.Id" />
+                            <label>Nightly rate (₹)<input type="number" name="rate" min="1" max="1000000" value="@r.Rate" required /></label>
+                            <button>Save rate</button>
+                        </form>
+                    </div>
+                }
+            </section>
+            break;
+        case "bookings":
+        case "payments":
+            var payments = Section == "payments";
+            <form method="get" class="filters" action="@($"/admin/{Section}")">
+                <label>Booking reference<input name="reference" value="@Reference" placeholder="GE-…" /></label>
+                <label>Service<select name="category">
+                    <option value="">All services</option>
+                    @foreach (var item in DemoService.All)
+                    { <option value="@item.Key" selected="@(Category == item.Key)">@item.Title</option> }
+                </select></label>
+                @if (!payments)
+                {
+                    <label>Status<select name="filter">
+                        <option value="">All statuses</option>
+                        @foreach (var state in new[] { "Pending", "Confirmed", "Cancelled" })
+                        { <option selected="@(Filter == state)">@state</option> }
+                    </select></label>
+                }
+                <button>Filter</button>
+                <a href="/admin">New request by service →</a>
+            </form>
+            var selected = rows.Where(r => (string.IsNullOrWhiteSpace(Reference)
+                || string.Equals(r.Group, Reference.Trim(), StringComparison.OrdinalIgnoreCase)
+                || r.Reference.Equals(Reference.Trim(), StringComparison.OrdinalIgnoreCase))
+                && (string.IsNullOrEmpty(Category) || r.Key == Category)
+                && (payments ? r.Status == "Confirmed" : string.IsNullOrEmpty(Filter) || r.Status == Filter));
+            <BookingList Data="data" Rows="selected" Vendors="external" Operations="store.Operations" Payments="payments" />
+            break;
+        default:
+            @if (Current is { } service)
+            {
+                <ServiceCatalogue Staff="true" Service="service" Data="data" Vendors="external" Operations="store.Operations" />
+                <div id="requests">
+                    <BookingList Rows="rows.Where(r => r.Key == service.Key)" Service="service" Vendors="external" Operations="store.Operations" />
+                </div>
+            }
+            break;
+    }
+}
+@code {
+    [Parameter] public string? Section { get; set; }
+    [SupplyParameterFromQuery] public string? Result { get; set; }
+    [SupplyParameterFromQuery] public DateOnly? Date { get; set; }
+    [SupplyParameterFromQuery] public string? Reference { get; set; }
+    [SupplyParameterFromQuery] public string? Method { get; set; }
+    [SupplyParameterFromQuery] public string? Category { get; set; }
+    [SupplyParameterFromQuery] public string? Filter { get; set; }
+    private DemoService? Current => DemoService.All.FirstOrDefault(s => s.Key == Section);
+    [CascadingParameter] private HttpContext? Context { get; set; }
+    private string Title => Section switch
+    {
+        null => "All services", "rooms" => "Rooms & rates", "vendors" => "Vendor directory",
+        "bookings" => "Bookings", "payments" => "Payments", _ => Current?.Title ?? "Page not found"
+    };
+    private string Message => Result switch
+    {
+        "saved" => "Saved locally.", "duplicate" => "That record already exists.",
+        "busy" => "Vehicle or driver unavailable. Check the trip schedule and choose available resources.",
+        "service-date" => "Choose today or a future date.",
+        "dates" => "Choose a future or current arrival and a stay of 1 to 365 nights.",
+        "sold-out" => "That room has sold out. Please select another room.",
+        "full" => "No room available for the full stay. The request is still pending.",
+        _ => "Could not save. Check the details and try again."
+    };
+    private static string Iso(DateOnly date) => date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+}

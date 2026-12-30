@@ -1,0 +1,113 @@
+@page "/services/stays/{RoomId:int}"
+@using System.Globalization
+@inject IServiceProvider Services
+
+@{
+    var store = Services.GetService<DemoStore>();
+    var data = store?.Read();
+    var anchor = data?.Rooms.FirstOrDefault(r => r.Id == RoomId);
+    var today = DemoData.Today;
+    var start = Arrival ?? today;
+    var end = Departure ?? (start == DateOnly.MaxValue ? start : start.AddDays(1));
+    var nights = end.DayNumber - start.DayNumber;
+    var adults = Adults ?? (anchor?.Capacity == 1 ? 1 : 2);
+    var children = Children ?? 0;
+}
+@if (anchor == null || store == null || data == null || Context.Basket() is not { } basket
+    || !data.Vendors.Any(v => v.Id == anchor.VendorId && v.Approved && store.IsExternal(v) && v.Service == "Accommodation"))
+{
+    <h1>Property unavailable</h1>
+    <a href="/services/stays">Browse stays</a>
+}
+else
+{
+    var properties = data.Rooms.GroupBy(r => (r.VendorId, r.Property)).ToArray();
+    var index = Array.FindIndex(properties, p => p.Key == (anchor.VendorId, anchor.Property));
+    var rooms = properties[index].OrderBy(r => r.Rate).ToArray();
+    var selected = (index + (Photo is 1 or 2 ? Photo.Value : 0)) % 3 + 1;
+    var distance = new[] { "600 m", "1.2 km", "2 km" }[index % 3];
+    var valid = start >= today && nights is >= 1 and <= 365 && adults is >= 1 and <= 6 && children is >= 0 and <= 5;
+    var available = valid ? rooms.Where(r => r.Capacity >= adults + children)
+        .Select(r => new RoomOption(r, data.Remaining(r, start, end))).Where(o => o.Available > 0).ToArray() : [];
+    <PageTitle>@anchor.Property | Guruvayur Events</PageTitle>
+    <div class="storefront property-page">
+        <div class="catalogue-links"><a href="@($"/services/stays?arrival={Iso(start)}&departure={Iso(end)}")">← All stays</a>
+            <a href="@($"/services/stays/{RoomId}{Context.Request.QueryString}#rooms")">Choose a room ↓</a></div>
+        <h1>@anchor.Property</h1>
+        <p>Guruvayur, Kerala · @distance from Guruvayur Temple (sample distance) ·
+            <a href="https://www.google.com/maps/search/?api=1&amp;query=Guruvayur+Temple+Kerala" target="_blank" rel="noopener">View temple area ↗</a>
+        </p>
+        <div id="gallery" class="property-gallery">
+            <a href="@($"/demo/stays-{selected}.jpg")" target="_blank" rel="noopener">
+                <img src="@($"/demo/stays-{selected}.jpg")" alt="Enlarge the selected sample stay photo" />
+            </a>
+            @for (var i = 0; i < 3; i++)
+            {
+                var number = (index + i) % 3 + 1;
+                @if (number != selected)
+                {
+                    <a href="@($"/services/stays/{RoomId}?arrival={Iso(start)}&departure={Iso(end)}&adults={adults}&children={children}&photo={i}#gallery")">
+                        <img src="@($"/demo/stays-{number}.jpg")" alt="@($"View sample stay photo {number}")" />
+                    </a>
+                }
+            }
+        </div>
+        <small>Local demo · Photos, amenities, capacity and distances are illustrative. The map shows the temple area.</small>
+        <section class="stay-info">
+            <div>
+                <h2>About this stay</h2>
+                <p>@anchor.Property offers @rooms.Length room @(rooms.Length == 1 ? "type" : "types") for visits to Guruvayur. Choose dates and guests to compare available rooms.</p>
+                <div class="amenities"><span>Wi-Fi</span><span>Air conditioning</span><span>Private bathroom</span><span>Parking</span></div>
+            </div>
+            <div>
+                <h2>Pay at property</h2>
+                <p>No payment today. Staff will confirm availability and cancellation terms before your stay. Contact staff to change or cancel a request.</p>
+            </div>
+        </section>
+        <h2 id="rooms">Rooms &amp; availability</h2>
+        <form class="catalogue-search" method="get" action="@($"/services/stays/{RoomId}#rooms")">
+            <label>Check-in<input type="date" name="arrival" value="@Iso(start)" min="@Iso(today)" required /></label>
+            <label>Check-out<input type="date" name="departure" value="@Iso(end)" min="@Iso(today.AddDays(1))" required /></label>
+            <label>Adults<input name="adults" value="@adults" type="number" min="1" max="6" required /></label>
+            <label>Children<input name="children" value="@children" type="number" min="0" max="5" required /></label>
+            <button>Check availability</button>
+        </form>
+        @if (!valid) { <p role="alert">Choose a stay of 1–365 nights starting today or later and check guest numbers.</p> }
+        else if (available.Length == 0) { <p>No rooms fit these dates and guests. Try other dates or another property.</p> }
+        @foreach (var option in available)
+        {
+            var room = option.Room;
+            <article class="room-card">
+                <img src="@($"/demo/stays-{(room.Type == "Twin" ? 2 : 1)}.jpg")" alt="Illustrative bedroom" />
+                <div>
+                    <h2>@room.Type</h2>
+                    <p>Up to @room.Capacity guests · @option.Available available</p>
+                    <small>@BookingList.Money(room.Rate) per night × @nights @(nights == 1 ? "night" : "nights")</small>
+                    <strong>@BookingList.Money((long)room.Rate * nights)</strong>
+                </div>
+                <form method="post" action="/booking/add">
+                    <AntiforgeryToken />
+                    <input type="hidden" name="revision" value="@basket.Revision" />
+                    <input type="hidden" name="service" value="stays" />
+                    <input type="hidden" name="id" value="@room.Id" />
+                    <input type="hidden" name="day" value="@Iso(start)" />
+                    <input type="hidden" name="departure" value="@Iso(end)" />
+                    <input type="hidden" name="adults" value="@adults" />
+                    <input type="hidden" name="children" value="@children" />
+                    <button formaction="/booking/now">Book now</button>
+                    <button class="cancel">Add to booking</button>
+                </form>
+            </article>
+        }
+    </div>
+}
+@code {
+    [Parameter] public int RoomId { get; set; }
+    [SupplyParameterFromQuery] public DateOnly? Arrival { get; set; }
+    [SupplyParameterFromQuery] public DateOnly? Departure { get; set; }
+    [SupplyParameterFromQuery] public int? Adults { get; set; }
+    [SupplyParameterFromQuery] public int? Children { get; set; }
+    [SupplyParameterFromQuery] public int? Photo { get; set; }
+    [CascadingParameter] private HttpContext Context { get; set; } = default!;
+    private static string Iso(DateOnly date) => date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+}

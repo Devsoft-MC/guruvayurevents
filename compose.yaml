@@ -1,0 +1,63 @@
+name: guruvayurevents
+
+services:
+  database:
+    image: postgres:18-bookworm
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-guruvayurevents}
+      POSTGRES_USER: ${POSTGRES_USER:-guruvayurevents}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in the deployment environment}
+    volumes:
+      - postgres-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    networks:
+      - data
+
+  api:
+    build:
+      context: .
+      dockerfile: src/GuruvayurEvents.Api/Dockerfile
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ASPNETCORE_HTTP_PORTS: 8080
+      ConnectionStrings__PostgreSql: >-
+        Host=database;Port=5432;Database=${POSTGRES_DB:-guruvayurevents};Username=${POSTGRES_USER:-guruvayurevents};Password=${POSTGRES_PASSWORD}
+    depends_on:
+      database:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${API_PORT:-4101}:8080"
+    networks:
+      - edge
+      - data
+    restart: unless-stopped
+
+  web:
+    build:
+      context: .
+      dockerfile: src/GuruvayurEvents.Web/Dockerfile
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ASPNETCORE_HTTP_PORTS: 8080
+      Api__BaseUrl: http://api:8080
+    depends_on:
+      - api
+    ports:
+      - "127.0.0.1:${WEB_PORT:-4100}:8080"
+    networks:
+      - edge
+    restart: unless-stopped
+
+networks:
+  edge:
+  data:
+    internal: true
+
+volumes:
+  postgres-data:
+

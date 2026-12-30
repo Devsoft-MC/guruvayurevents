@@ -1,0 +1,164 @@
+@using System.Globalization
+@{
+    var product = FlowerProduct.All.FirstOrDefault(p => p.Slug == Product);
+    var path = Staff ? "/admin/flowers" : "/services/flowers";
+    var category = FlowerCategory.All.FirstOrDefault(c => c.Key.Equals(Category, StringComparison.OrdinalIgnoreCase));
+    var overview = string.IsNullOrEmpty(Category) && string.IsNullOrWhiteSpace(Search);
+    var list = FlowerProduct.All.Where(p => (string.IsNullOrEmpty(Category) || p.Category == category?.Key)
+        && (string.IsNullOrWhiteSpace(Search) || $"{p.Title} {p.Description} {p.Group.Name}".Contains(Search.Trim(), StringComparison.OrdinalIgnoreCase))).ToArray();
+    var tomorrow = DemoData.Today.AddDays(1).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+}
+<div class="flower-shop">
+    @if (product != null)
+    {
+        <a href="@path">← Flowers &amp; Decorations</a><span> / </span><a href="@($"{path}?category={product.Category}")">@product.Group.Name</a>
+        <article class="flower-detail">
+            <div>
+                <img src="@product.Image" alt="@product.Title" />
+                <small>Illustrative photo · Local demo</small>
+            </div>
+            <div>
+                <span class="eyebrow">@Operator · @product.Group.Name</span>
+                <h2>@product.Title</h2>
+                <p>@product.Description</p>
+                @if (product.Price > 0)
+                {
+                    <p><strong>@BookingList.Money(product.Price) per @product.Unit</strong> · Sample price</p>
+                }
+                <form action="@(Staff ? "/admin/action/flower-request" : product.Price > 0 ? "/booking/now" : "/booking/add")" method="post">
+                    <AntiforgeryToken />
+                    <input type="hidden" name="service" value="flowers" />
+                    <input type="hidden" name="product" value="@product.Slug" />
+                    @if (Staff)
+                    {
+                        <label class="wide">Customer alias<input name="name" required maxlength="80" /></label>
+                    }
+                    else
+                    {
+                        <input type="hidden" name="revision" value="@Context.Basket()?.Revision" />
+                    }
+                    <label>@(product.OnSite ? "Design" : "Style or size")
+                        <select name="option" required>
+                            @foreach (var style in product.Options) { <option>@style</option> }
+                        </select>
+                    </label>
+                    <label>Quantity (@(product.Unit)s)<input name="quantity" type="number" value="1" min="1" max="100" required /></label>
+                    <label>@(product.OnSite ? "Event date" : "Date")<input name="day" type="date" min="@DemoData.Today.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)" value="@tomorrow" required /></label>
+                    <label>@(product.OnSite ? "Ready by (IST)" : "Time in India (IST)")<input name="time" type="time" value="09:00" required /></label>
+                    @if (product.OnSite)
+                    {
+                        <input type="hidden" name="method" value="Setup" />
+                        <label class="wide">Event venue and town in Kerala
+                            <input name="destination" maxlength="160" required placeholder="Use a fictional venue for this demo" />
+                        </label>
+                    }
+                    else
+                    {
+                        <fieldset class="wide">
+                        <legend>How would you like to receive the flowers?</legend>
+                        <label><input type="radio" name="method" value="Pickup" checked /> Pickup</label>
+                        <label><input type="radio" name="method" value="Delivery" /> Delivery</label>
+                        <small class="pickup-location">Collect from @Operator, West Nada, Guruvayur.</small>
+                        <label class="delivery-location">Delivery venue or address in Guruvayur
+                            <input name="destination" maxlength="160" placeholder="Use a fictional location for this demo" />
+                        </label>
+                        </fieldset>
+                    }
+                    @if (product.Price == 0)
+                    {
+                        <label class="wide">Estimated budget in ₹ (optional)
+                            <input name="budget" type="number" min="1" max="10000000" placeholder="Total budget in whole rupees" />
+                        </label>
+                    }
+                    <label class="wide">Personalization (optional)
+                        <textarea name="details" rows="3" maxlength="200" placeholder="Colour preferences, occasion, special instructions or a gift message"></textarea>
+                    </label>
+                    <small class="wide">@(product.Price == 0 ? "Staff will quote after reviewing your request." : "Staff will confirm availability and timing.") @(Staff ? "" : "Review and submit in your basket.") Use fictional details only.</small>
+                    <button class="wide">@(Staff ? "Create flower request" : product.Action)</button>
+                </form>
+            </div>
+        </article>
+    }
+    else
+    {
+        @if (!Staff && overview)
+        {
+            <div class="florist-intro">
+                <div>
+                    <p class="eyebrow">West Nada · Guruvayur</p>
+                    <h2>@Operator</h2>
+                    <p>From temple festivals to wedding mandapams, explore floral designs for your celebration in Kerala.</p>
+                    <span>Exclusive floral partner · Guruvayur Events</span>
+                </div>
+                <img src="/demo/flowers-5.jpg" alt="Lily and carnation bouquet" />
+            </div>
+        }
+        else if (Staff)
+        {
+            <div class="line"><strong>@Operator</strong><a href="/admin/flowers#requests">Order schedule ↓</a></div>
+        }
+        @if (!overview)
+        {
+            <a href="@path">← All categories</a>
+            <h2>@(category?.Name ?? "Search results")</h2>
+        }
+        <form method="get" action="@path" class="catalogue-search">
+            <label>Find a design or product<input name="search" type="search" value="@Search" placeholder="Mandapam, pookalam, roses…" /></label>
+            <label>Category
+                <select name="category">
+                    <option value="">All categories</option>
+                    @foreach (var group in FlowerCategory.All)
+                    { <option value="@group.Key" selected="@(category == group)">@group.Name</option> }
+                </select>
+            </label>
+            <button>Search</button>
+            <a href="@path">Clear</a>
+        </form>
+        <div class="line">
+            <strong>@(overview ? "Browse by category" : $"{list.Length} results")</strong>
+            <small>Sample catalogue · Illustrative photos and prices</small>
+        </div>
+        @if (overview)
+        {
+            <div class="flower-grid flower-categories">
+                @foreach (var group in FlowerCategory.All)
+                {
+                    <a href="@($"{path}?category={group.Key}")">
+                        <img src="@($"/demo/flowers-{group.Cover}.jpg")" alt="" />
+                        <div>
+                            <h2>@group.Name</h2>
+                            <p>@group.Description</p>
+                            <strong>Explore →</strong>
+                        </div>
+                    </a>
+                }
+            </div>
+        }
+        else
+        {
+            @if (list.Length == 0) { <p>No matches. Try a different search or category.</p> }
+            <div class="flower-grid">
+                @foreach (var flower in list)
+                {
+                    <a href="@($"{path}?product={flower.Slug}")">
+                        <img src="@flower.Image" alt="" />
+                        <div>
+                            <small>@(flower.Price > 0 ? $"{BookingList.Money(flower.Price)} per {flower.Unit}" : flower.Group.Name)</small>
+                            <h2>@flower.Title</h2>
+                            <p>@flower.Description</p>
+                            <strong>@(Staff ? "Create request" : flower.Action) →</strong>
+                        </div>
+                    </a>
+                }
+            </div>
+        }
+    }
+</div>
+@code {
+    [Parameter, EditorRequired] public string Operator { get; set; } = "";
+    [Parameter] public bool Staff { get; set; }
+    [CascadingParameter] private HttpContext Context { get; set; } = default!;
+    [SupplyParameterFromQuery] public string? Category { get; set; }
+    [SupplyParameterFromQuery] public string? Search { get; set; }
+    [SupplyParameterFromQuery] public string? Product { get; set; }
+}

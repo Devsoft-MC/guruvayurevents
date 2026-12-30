@@ -1,0 +1,13 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/GuruvayurEvents.Api/GuruvayurEvents.Api.csproj" />
+    <Project Path="src/GuruvayurEvents.Application/GuruvayurEvents.Application.csproj" />
+    <Project Path="src/GuruvayurEvents.Domain/GuruvayurEvents.Domain.csproj" />
+    <Project Path="src/GuruvayurEvents.Infrastructure/GuruvayurEvents.Infrastructure.csproj" />
+    <Project Path="src/GuruvayurEvents.Web/GuruvayurEvents.Web.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/GuruvayurEvents.ArchitectureTests/GuruvayurEvents.ArchitectureTests.csproj" />
+  </Folder>
+</Solution>
+

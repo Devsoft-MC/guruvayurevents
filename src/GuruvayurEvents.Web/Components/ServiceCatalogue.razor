@@ -1,0 +1,161 @@
+@using System.Globalization
+@{
+    var today = DemoData.Today;
+    var arrival = Arrival ?? today;
+    var departure = Departure ?? (arrival < DateOnly.MaxValue ? arrival.AddDays(1) : arrival);
+    var nights = departure.DayNumber - arrival.DayNumber;
+    var valid = arrival >= today && (!Stays || nights is >= 1 and <= 365);
+    var listings = valid ? DemoCatalogue.Browse(Service, Data, Vendors, arrival, departure, RoomType, Staff)
+        .Where(x => string.IsNullOrWhiteSpace(Search) || (x.Title + " " + x.Description).Contains(Search.Trim(), StringComparison.OrdinalIgnoreCase))
+        .OrderBy(x => Sort == "price" ? x.Price ?? int.MaxValue : x.Photo).ToArray() : [];
+}
+<div class="catalogue">
+    <div class="catalogue-links">
+        <a href="@(Staff ? "/admin" : "/")">← All services</a>
+        @if (Service.Operator(Operations) is { } owner) { <strong>@owner</strong> }
+        @if (Staff && Stays) { <a href="/admin/rooms">Rooms &amp; rates</a> }
+        @if (Staff) { <a href="#requests">View booking requests ↓</a> }
+    </div>
+    <form method="get" class="catalogue-search" action="@PagePath">
+        <label>Search<input type="search" name="search" value="@Search" placeholder="@(Stays ? "Property or room" : Service.Title)" /></label>
+        <label>@(Stays ? "Check-in" : "Service date")<input type="date" name="arrival" value="@Iso(arrival)" min="@Iso(today)" required /></label>
+        @if (Stays)
+        {
+            <label>Check-out<input type="date" name="departure" value="@Iso(departure)" min="@Iso(today.AddDays(1))" required /></label>
+            <label>Room type<select name="roomType">
+                <option value="">All types</option>
+                @foreach (var type in Data.Rooms.Where(r => Vendors.Any(v => v.Approved && v.Id == r.VendorId)).Select(r => r.Type).Distinct())
+                { <option selected="@(RoomType == type)">@type</option> }
+            </select></label>
+        }
+        @if (Stays || Staff)
+        {
+        <label>Sort by<select name="sort"><option value="">Default</option><option value="price" selected="@(Sort == "price")">Lowest price</option></select></label>
+        }
+        <button>@(Stays ? "Check availability" : "Search")</button>
+    </form>
+    @if (!valid)
+    {
+        <p role="alert">Choose today or a future date. For stays, select 1 to 365 nights.</p>
+    }
+    else
+    {
+        <div class="line">
+            <strong>@listings.Length @(Stays ? (listings.Length == 1 ? "property available" : "properties available") : (listings.Length == 1 ? "option" : "options")) · Guruvayur</strong>
+            <a href="@PagePath">Clear filters</a>
+        </div>
+        <small>Illustrative demo photos · @(Stays ? "One room per request. Staff confirmation required." : "Staff will verify availability and price.")</small>
+        @if (listings.Length == 0)
+        {
+            <p>No matching listings. Try another search or date.</p>
+            @if (Staff && Service.VendorCategory != null) { <a href="/admin/vendors">Review approved vendors →</a> }
+        }
+        @foreach (var item in listings)
+        {
+            var propertyUrl = $"/services/stays/{item.Options.FirstOrDefault()?.Room.Id}?arrival={Iso(arrival)}&departure={Iso(departure)}";
+            <article class="listing">
+                <div class="listing-main">
+                    @if (Stays && !Staff)
+                    {
+                        <a class="cover-link" href="@propertyUrl"><img src="@($"/demo/stays-{(item.Photo - 1) % 3 + 1}.jpg")" alt="@item.Title" /></a>
+                    }
+                    else
+                    {
+                    <img src="@($"/demo/{Service.Key}-{(item.Photo - 1) % 3 + 1}.jpg")" alt="@($"Illustrative photo for {item.Title}")" />
+                    }
+                    <div class="listing-copy">
+                        <span class="badge @(Stays ? "" : "Pending")">@(Stays ? "Available for your dates" : "On request")</span>
+                        @if (Stays && !Staff) { <h2><a href="@propertyUrl">@item.Title</a></h2> }
+                        else { <h2>@item.Title</h2> }
+                        <p>@item.Description</p>
+                    </div>
+                    <div class="listing-price">
+                        @if (item.Price is int price)
+                        {
+                            <small>@(Stays ? "From, per night" : "Example quote")</small>
+                            <strong>@BookingList.Money(price)</strong>
+                            @if (Stays) { <small>@BookingList.Money((long)price * nights) for @nights @(nights == 1 ? "night" : "nights")</small> }
+                        }
+                        else { <strong>Request a quote</strong> }
+                    </div>
+                </div>
+                @if (Stays && !Staff)
+                {
+                    <a class="view-property" href="@propertyUrl">View property &amp; rooms →</a>
+                }
+                else
+                {
+                <details>
+                    <summary>@(Stays ? "View rooms & prices" : "View details & request")</summary>
+                    @if (Stays)
+                    {
+                        <h3>Request a stay</h3>
+                        @foreach (var option in item.Options)
+                        {
+                            <form class="option" method="post" action="@(Staff ? "/admin/action/request" : PagePath + "/request")">
+                                <AntiforgeryToken />
+                                <input type="hidden" name="id" value="@option.Room.Id" />
+                                <input type="hidden" name="arrival" value="@Iso(arrival)" />
+                                <input type="hidden" name="departure" value="@Iso(departure)" />
+                                <div><strong>@option.Room.Type · @BookingList.Money((long)option.Room.Rate * nights)</strong>
+                                    <small>@option.Available available · @arrival.ToString("dd MMM") – @departure.ToString("dd MMM")</small>
+                                </div>
+                                <label>Guest alias<input name="name" maxlength="80" required /></label>
+                                <button>Request room</button>
+                            </form>
+                        }
+                    }
+                    else
+                    {
+                        <h3>New request · @item.Title</h3>
+                        <form method="post" action="@(Staff ? "/admin/action/service-request" : "/booking/add")">
+                            <AntiforgeryToken />
+                            @if (Staff)
+                            {
+                            <input type="hidden" name="service" value="@Service.Key" />
+                            <input type="hidden" name="vendor" value="@item.VendorId" />
+                            }
+                            else
+                            {
+                                <input type="hidden" name="listing" value="@item.Title" />
+                            }
+                            @if (Staff)
+                            {
+                                <label>Customer alias<input name="name" required maxlength="80" /></label>
+                            }
+                            else
+                            {
+                                <input type="hidden" name="service" value="@Service.Key" />
+                                <input type="hidden" name="revision" value="@Context.Basket()?.Revision" />
+                            }
+                            <label>Service date<input type="date" name="day" min="@Iso(today)" value="@Iso(arrival)" required /></label>
+                            @if (Staff)
+                            {
+                            <label>Demo quote (₹)<input type="number" name="rate" min="1" max="10000000" value="@item.Price" required /></label>
+                            }
+                            <label class="requirements">@Service.Details<input name="details" value="@(Staff && item.VendorId == null ? item.Title + " · " : "")" maxlength="@(Staff || item.VendorId != null ? 250 : 220)" required /></label>
+                            <button>@(Staff ? "Add request" : "Add to booking")</button>
+                        </form>
+                    }
+                </details>
+                }
+            </article>
+        }
+    }
+</div>
+@code {
+    [Parameter, EditorRequired] public DemoService Service { get; set; } = default!;
+    [Parameter, EditorRequired] public DemoData Data { get; set; } = default!;
+    [Parameter, EditorRequired] public Vendor[] Vendors { get; set; } = [];
+    [Parameter, EditorRequired] public InHouseServices Operations { get; set; } = default!;
+    [SupplyParameterFromQuery] public DateOnly? Arrival { get; set; }
+    [SupplyParameterFromQuery] public DateOnly? Departure { get; set; }
+    [SupplyParameterFromQuery] public string? RoomType { get; set; }
+    [SupplyParameterFromQuery] public string? Sort { get; set; }
+    [SupplyParameterFromQuery] public string? Search { get; set; }
+    [CascadingParameter] private HttpContext Context { get; set; } = default!;
+    [Parameter] public bool Staff { get; set; }
+    private string PagePath => (Staff ? "/admin/" : "/services/") + Service.Key;
+    private bool Stays => Service.Key == "stays";
+    private static string Iso(DateOnly date) => date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+}

@@ -1,0 +1,150 @@
+@page "/"
+@page "/services/{Category}"
+@inject IServiceProvider Services
+
+<PageTitle>@(Selected?.Title ?? "Plan your visit") | Guruvayur Events</PageTitle>
+
+@if (Services.GetService<DemoStore>() is { } store)
+{
+    <div class="storefront">
+        @if (Category == null)
+        {
+            <section class="welcome heritage-hero">
+                <div class="hero-copy">
+                    <a class="hero-florist" href="/services/flowers" aria-label="Ambadi Flowermart – Flowers and Decorations">
+                        <svg viewBox="0 0 64 60" aria-hidden="true" fill="currentColor">
+                            <path d="M29 6a26 26 0 0 0-14 44l2-4A22 22 0 0 1 27 10zm9 0a26 26 0 0 1 16 40l-2-5A23 23 0 0 0 40 11z"/>
+                            <path d="M32 1 19 32l4-2 8-18 17 42 11 3H45L33 26l-7 16c-3 8-8 15-16 15 6-4 10-12 12-17-6-2-10 0-12 4 0-12 11-15 24-7l1 3-9-2 6-14z"/>
+                        </svg>
+                        <span>Ambadi <span>flower</span>mart</span>
+                    </a>
+                    <h1>Plan your <span>Guruvayur visit</span></h1>
+                    <p>Find a stay, choose a wedding venue and arrange flowers, transport and more for your celebration.</p>
+                    <a class="hero-action" href="#our-services">Explore Guruvayur <span aria-hidden="true">→</span></a>
+                </div>
+            </section>
+
+            <section id="our-services" class="homepage-section">
+                <div class="section-heading">
+                    <p class="eyebrow">Everything for the occasion</p>
+                    <h2>Our Services</h2>
+                </div>
+                <div class="discovery service-discovery">
+                    @foreach (var service in DemoService.All)
+                    {
+                        <a href="@($"/services/{service.Key}")">
+                            <img src="@($"/demo/{service.Key}-1.jpg")" alt="" />
+                            <strong>@service.Title <span aria-hidden="true">→</span></strong>
+                            @if (service.Operator(store.Operations) is string name)
+                            {
+                                <small>@name</small>
+                            }
+                        </a>
+                    }
+                </div>
+            </section>
+
+            <section class="homepage-section featured-section">
+                <div class="section-heading">
+                    <p class="eyebrow">Curated in Guruvayur</p>
+                    <h2>Featured Experiences</h2>
+                </div>
+                <div class="featured-grid">
+                    <a href="/services/stays">
+                        <img src="/demo/stays-1.jpg" alt="Comfortable accommodation in Guruvayur" />
+                        <span>Featured Properties</span>
+                        <strong>Comfortable stays for every journey</strong>
+                    </a>
+                    <a href="/services/halls">
+                        <img src="/demo/halls-1.jpg" alt="Wedding venue in Guruvayur" />
+                        <span>Wedding Venues</span>
+                        <strong>Beautiful halls for your celebration</strong>
+                    </a>
+                    <a href="/services/tours">
+                        <img src="/demo/tours-1.jpg" alt="Guruvayur tour and transport" />
+                        <span>Tours &amp; Packages</span>
+                        <strong>Explore temples, towns and traditions</strong>
+                    </a>
+                </div>
+            </section>
+
+            <section class="homepage-section family-section">
+                <div class="section-heading">
+                    <p class="eyebrow">One trusted family</p>
+                    <h2>Our Family of Businesses</h2>
+                </div>
+                <div class="family-grid">
+                    <article>
+                        <span class="family-symbol">A</span>
+                        <h3>Ambadi Flowermart</h3>
+                        <p>Flowers &amp; Decorations</p>
+                        <a href="/services/flowers">Explore Flowers →</a>
+                    </article>
+                    <article>
+                        <span class="family-symbol">V</span>
+                        <h3>Vinayaka Tours</h3>
+                        <p>Tours &amp; Transportation</p>
+                        <a href="/services/tours">Explore Tours →</a>
+                    </article>
+                    <article>
+                        <span class="family-symbol">G</span>
+                        <h3>Guruvayur Events</h3>
+                        <p>Booking &amp; Event Services</p>
+                        <a href="/services/halls">Explore Services →</a>
+                    </article>
+                </div>
+            </section>
+        }
+        else if (Selected is { } service)
+        {
+            var data = store.Read();
+            <h1>@service.Title</h1>
+            @if (Result != null)
+            {
+                <p role="status" class="notice @(Result == "saved" ? "" : "problem")">
+                    @(Result switch
+                    {
+                        "saved" => "Request received. Your booking is pending staff review.",
+                        "sold-out" => "That room has sold out. Please select another room.",
+                        _ => "Please check your dates and request details and try again."
+                    })
+                </p>
+            }
+            @if (service.Key == "tours")
+            {
+                <TourShop Operator="@store.Operations.Transportation" />
+            }
+            else if (service.Key == "flowers")
+            {
+                <FlowerShop Operator="@store.Operations.Flowers" />
+            }
+            else
+            {
+                <ServiceCatalogue Service="service" Data="data" Vendors="data.Vendors.Where(store.IsExternal).ToArray()" Operations="store.Operations" />
+            }
+        }
+        else
+        {
+            <h1>Service unavailable</h1><a href="/">Browse all services</a>
+        }
+        @if (Category == null)
+        {
+            <p class="note">Local demo · Illustrative photos and sample prices · Use fictional details only</p>
+        }
+    </div>
+}
+else
+{
+    <section class="hero heritage-hero">
+        <div class="hero-copy">
+            <p class="eyebrow">Guruvayur, Kerala</p>
+            <h1>Plan your Guruvayur visit</h1>
+            <p class="intro">Find a stay, choose a wedding venue and arrange flowers, transport and more for your celebration.</p>
+        </div>
+    </section>
+}
+@code {
+    [Parameter] public string? Category { get; set; }
+    [SupplyParameterFromQuery] public string? Result { get; set; }
+    private DemoService? Selected => DemoService.All.FirstOrDefault(s => s.Key == Category);
+}

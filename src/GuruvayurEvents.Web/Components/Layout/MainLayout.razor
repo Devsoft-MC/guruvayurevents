@@ -1,0 +1,47 @@
+@inherits LayoutComponentBase
+
+<header class="site-header">
+    <a class="brand-lockup" href="/" aria-label="Guruvayur Events by Ambadi Flowermart">
+        <span class="brand-name">Guruvayur Events</span>
+        <span class="brand-venture">by <strong>Ambadi Flowermart</strong></span>
+    </a>
+    <nav class="header-actions" aria-label="Primary">
+        <a href="/services/stays">Stays</a>
+        <a href="/services/halls">Wedding Halls</a>
+        <a href="/#our-services">Services</a>
+        @if (Context?.Basket() is { } basket)
+        {
+            <a class="basket-link" href="/booking">Basket (@basket.Items.Length)</a>
+        }
+        <a class="sign-in" href="/staff-access">Sign in</a>
+    </nav>
+</header>
+
+<main>
+    @Body
+</main>
+
+<footer class="site-footer">
+    <div class="footer-brand">
+        <strong>Guruvayur Events</strong>
+        <span>by Ambadi Flowermart</span>
+        <small>West Nada, Guruvayoor, Kerala</small>
+    </div>
+    <nav class="footer-links" aria-label="Footer">
+        <a href="/services/stays">Stays</a>
+        <a href="/services/halls">Wedding Halls</a>
+        <a href="/services/flowers">Flowers &amp; Decorations</a>
+        <a href="/services/tours">Tours &amp; Transport</a>
+    </nav>
+    <div class="footer-contact">
+        <span><strong>Ambadi Flowermart</strong></span>
+        <a href="tel:+918157949456">81579 49456</a>
+        <a href="https://wa.me/918157949456" target="_blank" rel="noopener">WhatsApp: 81579 49456</a>
+        <a href="https://instagram.com/ambadiflowermart20gvr" target="_blank" rel="noopener">@@ambadiflowermart20gvr</a>
+    </div>
+</footer>
+
+
+@code {
+    [CascadingParameter] private HttpContext? Context { get; set; }
+}

@@ -1,0 +1,10 @@
+<form method="post" action="@($"/admin/action/{Operation}")">
+    <AntiforgeryToken />
+    <input type="hidden" name="id" value="@Id" />
+    <button class="@Operation">@Text</button>
+</form>
+@code {
+    [Parameter, EditorRequired] public string Operation { get; set; } = "";
+    [Parameter, EditorRequired] public int Id { get; set; }
+    [Parameter, EditorRequired] public string Text { get; set; } = "";
+}

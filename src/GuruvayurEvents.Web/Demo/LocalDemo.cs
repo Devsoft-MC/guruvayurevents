@@ -1,0 +1,116 @@
+using Microsoft.AspNetCore.Authentication;
+using System.Security.Cryptography;
+using System.Net;
+using System.Security.Claims;
+using Microsoft.AspNetCore.Antiforgery;
+
+namespace GuruvayurEvents.Web.Demo;
+
+public static class LocalDemo
+{
+    public static bool IsLocal(HttpContext context)
+    {
+        var request = context.Request;
+        return context.Connection.RemoteIpAddress is { } ip && IPAddress.IsLoopback(ip)
+            && request.Host.Host is "127.0.0.1" or "localhost" or "[::1]"
+            && !request.Headers.Keys.Any(h => h.Equals("Forwarded", StringComparison.OrdinalIgnoreCase)
+                || h.StartsWith("X-Forwarded-", StringComparison.OrdinalIgnoreCase));
+    }
+
+    public static void UseLocalDemo(this WebApplication app)
+    {
+        app.Use(async (context, next) =>
+        {
+            if (!IsLocal(context))
+            {
+                context.Response.StatusCode = StatusCodes.Status403Forbidden;
+                return;
+            }
+            context.Response.Headers.CacheControl = "no-store";
+            context.Response.Headers["X-Robots-Tag"] = "noindex, nofollow";
+            await next(context);
+        });
+
+        app.UseAuthentication();
+        app.Use(async (context, next) =>
+        {
+            if (context.Request.Path.StartsWithSegments("/admin") && !context.User.IsInRole("Administrator"))
+            {
+                if (HttpMethods.IsGet(context.Request.Method))
+                    context.Response.Redirect("/staff-access");
+                else
+                    context.Response.StatusCode = StatusCodes.Status404NotFound;
+                return;
+            }
+            await next(context);
+        });
+
+        // Only the local operator has this shortcut. Never expose the token in a URL.
+        var secret = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
+        var directory = Directory.CreateDirectory(Path.Combine(app.Environment.ContentRootPath, "artifacts"));
+        var shortcut = Path.Combine(directory.FullName, "staff.html");
+        File.WriteAllText(shortcut, $$"""
+            <!doctype html><html lang="en"><meta charset="utf-8"><title>Guruvayur Events staff</title>
+            <style>body{background:#fff8eb;color:#681c32;text-align:center;margin:15vh auto;font:18px system-ui}
+            button{padding:1em 2em;color:white;background:#176b58;border:0;border-radius:8px;font:inherit}</style>
+            <h1>Guruvayur Events</h1><p>Private staff shortcut · Local demo</p>
+            <form method="post" action="http://127.0.0.1:5100/demo-staff">
+            <input type="hidden" name="key" value="{{secret}}">
+            <button>Open staff dashboard</button></form></html>
+            """);
+        if (!OperatingSystem.IsWindows())
+            File.SetUnixFileMode(shortcut, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+
+        app.MapPost("/demo-staff", async (HttpContext context) =>
+        {
+            if (!context.Request.HasFormContentType || (await context.Request.ReadFormAsync())["key"].ToString() != secret)
+                return Results.LocalRedirect("/staff-access?expired=true");
+            var identity = new ClaimsIdentity(
+                [new Claim(ClaimTypes.NameIdentifier, "local-demo"), new Claim(ClaimTypes.Name, "Demo Admin"),
+                 new Claim(ClaimTypes.Role, "Administrator")], "LocalDemo");
+            await context.SignInAsync("LocalDemo", new ClaimsPrincipal(identity), new AuthenticationProperties { IsPersistent = true });
+            return Results.LocalRedirect("/admin");
+        });
+
+        app.MapPost("/admin/sign-out", async (HttpContext context, IAntiforgery antiforgery) =>
+        {
+            if (!await antiforgery.IsRequestValidAsync(context)) return Results.BadRequest();
+            await context.SignOutAsync("LocalDemo");
+            return Results.LocalRedirect("/");
+        });
+
+        app.MapPost("/services/{key}/request", async (string key, HttpContext context,
+            IAntiforgery antiforgery, DemoStore store) =>
+        {
+            var service = DemoService.All.FirstOrDefault(s => s.Key == key);
+            if (service == null) return Results.NotFound();
+            if (!await antiforgery.IsRequestValidAsync(context)) return Results.BadRequest();
+            var form = await context.Request.ReadFormAsync();
+            var result = store.CustomerRequest(service, form);
+            return Results.LocalRedirect($"/services/{service.Key}?result={result}");
+        });
+
+        app.MapPost("/admin/action/{operation}", async (string operation, HttpContext context,
+            IAntiforgery antiforgery, DemoStore store) =>
+        {
+            if (!context.User.IsInRole("Administrator")) return Results.StatusCode(403);
+            if (!await antiforgery.IsRequestValidAsync(context)) return Results.BadRequest();
+            var form = await context.Request.ReadFormAsync();
+            var service = DemoService.All.FirstOrDefault(s => s.Key == form["service"].ToString());
+            var section = operation switch
+            {
+                "vendor" or "profile" or "pause" or "resume" or "approve" => "/vendors",
+                "room" or "rate" => "/rooms",
+                "request" or "confirm" or "cancel" => "/bookings",
+                "trip-stage" or "trip-request" or "fleet-add" or "fleet-pause" or "fleet-resume" => "/tours",
+                "flower-stage" or "flower-request" => "/flowers",
+                "paid" or "service-paid" => "/payments",
+                "service-request" when service != null => "/" + service.Key,
+                "service-confirm" or "service-cancel" => "/bookings",
+                _ => ""
+            };
+            var result = store.Apply(operation, form);
+            return Results.LocalRedirect($"/admin{section}?result={result}");
+        });
+    }
+}

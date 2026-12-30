@@ -1,0 +1,33 @@
+@page "/staff-access"
+@inject IServiceProvider Services
+
+@if (Services.GetService<DemoStore>() != null)
+{
+    <PageTitle>Staff access | Guruvayur Events</PageTitle>
+    <div class="storefront staff-access">
+        <p class="eyebrow">Local demo</p>
+        <h1>Staff access</h1>
+        @if (Expired == "true")
+        {
+            <p class="notice problem" role="alert">Your shortcut has expired or is invalid. Choose the latest staff.html from the project folder.</p>
+        }
+        <p>Choose your private <strong>staff.html</strong> file to open the dashboard in this browser.</p>
+        <form id="staff-access" method="post" action="/demo-staff">
+            <input name="key" type="hidden" />
+            <label>Private staff shortcut<input type="file" accept=".html" required /></label>
+            <button>Open staff dashboard</button>
+        </form>
+        <p role="alert" id="staff-error" hidden>Choose the current staff.html file from the folder below.</p>
+        <p>Find the file in <code>src/GuruvayurEvents.Web/artifacts/</code> or open it directly in your browser.</p>
+        <p class="note">Keep this file private. This browser remembers staff access for 14 days. Sign out before sharing it.</p>
+        <a href="/">Return to customer website</a>
+    </div>
+    <script src="/staff-access.js"></script>
+}
+else
+{
+    <h1>Page not found</h1>
+}
+@code {
+    [SupplyParameterFromQuery] public string? Expired { get; set; }
+}
