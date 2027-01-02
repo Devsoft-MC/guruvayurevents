@@ -1,0 +1,135 @@
+@using System.Globalization
+@{
+    var first = Arrival ?? DemoData.Today.AddDays(1);
+    var guests = Guests ?? 50;
+    var menu = CateringMenu.All.FirstOrDefault(m => m.Key == Menu) ?? CateringMenu.All[1];
+    var valid = first >= DemoData.Today && first.DayNumber <= DateOnly.MaxValue.DayNumber - 6 && guests is >= 1 and <= 500;
+    var caterers = Vendors.Where(v => v.Service == "Catering" && v.Listed &&
+        CateringOrder.Capacity(v.Id) >= guests && v.Name.Contains(Search?.Trim() ?? "", StringComparison.OrdinalIgnoreCase))
+        .OrderBy(v => v.Name).ToArray();
+}
+<div class="catalogue catering-shop">
+    <div class="catalogue-links">
+        <a href="@(Staff ? "/admin" : "/")">← All services</a>
+        @if (Staff) { @if (StaffAccessRules.PageAllowed(Context.User.Role(), "vendors")) { <a href="/admin/vendors">Manage caterers</a> } <a href="#requests">Service schedule ↓</a> }
+    </div>
+    <form class="catalogue-search" method="get" action="@(Path + "#caterers")">
+        <fieldset>
+            <legend>Choose a menu · sample rates</legend>
+            <div class="menu-options">
+                @foreach (var choice in CateringMenu.All)
+                {
+                    <label>
+                        <img src="@($"/demo/catering-{choice.Photo}.jpg")" alt="" />
+                        <strong><input type="radio" name="menu" value="@choice.Key" checked="@(choice == menu)" /> @choice.Name</strong>
+                        <small>@choice.Dishes</small>
+                        <span>@string.Join(" / ", choice.Meals)</span>
+                        <b>@(choice.Rate == 0 ? "Request a quote" : $"{BookingList.Money(choice.Rate)} per guest")</b>
+                    </label>
+                }
+            </div>
+        </fieldset>
+        <label>Caterer<input type="search" name="search" value="@Search" placeholder="All caterers" /></label>
+        <label>Event date<input type="date" name="arrival" min="@Iso(DemoData.Today)" value="@Iso(first)" required /></label>
+        <label>Guests<input type="number" name="guests" min="1" max="500" value="@guests" required /></label>
+        <button>Check availability</button>
+    </form>
+    <p class="refresh-menu" role="status">Check availability again to update meal times and prices for your selections.</p>
+    <div class="line" id="caterers">
+        <strong>@menu.Name · @guests guests · @first.ToString("dd MMM yyyy")</strong>
+        <a href="@Path">Reset search</a>
+    </div>
+    <small>Sample menus, photos and rates. All times are in IST. Staff confirm dietary requests and availability.</small>
+    @if (!valid)
+    {
+        <p role="alert">Choose a current or future week and a group of 1–500 guests.</p>
+    }
+    else if (caterers.Length == 0)
+    {
+        <p>No matching caterers for this group size. Try a different name or guest count.</p>
+    }
+    else
+    {
+        @foreach (var vendor in caterers)
+        {
+            var id = vendor.Id;
+            var rate = vendor.Price(menu.Key, menu.Rate);
+            var available = menu.Meals.Where(m => Data.CateringRemaining(id, first, m) >= guests).ToArray();
+            <article class="listing" id="caterer-@id">
+                <div class="line">
+                    <div class="listing-copy">
+                        <span class="badge">Up to @CateringOrder.Capacity(id) guests per meal</span>
+                        <ListingCover Offer="vendor.Published" Alt="@vendor.Name" />
+                        <h2>@vendor.Name</h2>
+                        <p>@vendor.Published?.Description</p>
+                        <p>@menu.Name · @guests guests · @first.ToString("dd MMM yyyy")</p>
+                    </div>
+                    <div class="listing-price">
+                        @if (menu.Rate > 0) { <small>@BookingList.Money(rate) × @guests guests</small> }
+                        <strong>@(menu.Rate == 0 ? "By quotation" : BookingList.Money(rate * guests))</strong>
+                    </div>
+                </div>
+                <nav class="hall-week" aria-label="Meal availability for @vendor.Name">
+                    @for (var offset = 0; offset < 7; offset++)
+                    {
+                        var day = first.AddDays(offset);
+                        var meals = menu.Meals.Where(m => Data.CateringRemaining(id, day, m) >= guests).ToArray();
+                        var url = $"{Path}?arrival={Iso(day)}&menu={menu.Key}&guests={guests}&search={Uri.EscapeDataString(Search ?? "")}#caterer-{id}";
+                        <a href="@url" aria-current="@(offset == 0 ? "date" : null)">
+                            @day.ToString("ddd dd MMM")
+                            <small>@(meals.Length == 0 ? "Unavailable" : string.Join(" · ", meals))</small>
+                        </a>
+                    }
+                </nav>
+                @if (available.Length == 0)
+                {
+                    <p>No meal periods available for this group. Choose another date or caterer.</p>
+                }
+                else
+                {
+                    <form method="post" action="@(Staff ? "/admin/action/catering-request" : "/booking/add")">
+                        <AntiforgeryToken />
+                        <input type="hidden" name="service" value="catering" />
+                        <input type="hidden" name="vendor" value="@id" />
+                        <input type="hidden" name="menu" value="@menu.Key" />
+                        <input type="hidden" name="guests" value="@guests" />
+                        <input type="hidden" name="day" value="@Iso(first)" />
+                        @if (Staff)
+                        {
+                            <label>Customer alias<input name="name" maxlength="80" required /></label>
+                        }
+                        else
+                        {
+                            <input type="hidden" name="revision" value="@Context.Basket()?.Revision" />
+                        }
+                        <label>Service time (IST)<select name="meal" required>
+                            @foreach (var meal in available)
+                            {
+                                <option value="@meal">@meal · @CateringOrder.Window(meal) · @Data.CateringRemaining(id, first, meal) available</option>
+                            }
+                        </select></label>
+                        <label>Venue<input name="venue" maxlength="100" required placeholder="Sample venue" /></label>
+                        <label>Dietary preference<select name="diet" required>
+                            @foreach (var diet in CateringOrder.Preferences) { <option>@diet</option> }
+                        </select></label>
+                        <label class="requirements">@(menu.Rate == 0 ? "Menu and dietary requirements" : "Notes (required for Other)")<input name="details" maxlength="240" required="@(menu.Rate == 0)" placeholder="Dishes, special meal counts…" /></label>
+                        <button>@(Staff ? "Add catering request" : menu.Rate == 0 ? "Add quote request" : "Add to booking")</button>
+                    </form>
+                }
+            </article>
+        }
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public DemoData Data { get; set; } = default!;
+    [Parameter, EditorRequired] public Vendor[] Vendors { get; set; } = [];
+    [Parameter] public bool Staff { get; set; }
+    [CascadingParameter] private HttpContext Context { get; set; } = default!;
+    [SupplyParameterFromQuery] public DateOnly? Arrival { get; set; }
+    [SupplyParameterFromQuery] public int? Guests { get; set; }
+    [SupplyParameterFromQuery] public string? Search { get; set; }
+    [SupplyParameterFromQuery] public string? Menu { get; set; }
+    private string Path => Staff ? "/admin/catering" : "/services/catering";
+    private static string Iso(DateOnly day) => day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+}

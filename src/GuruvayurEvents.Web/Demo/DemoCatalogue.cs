@@ -17,7 +17,7 @@ public static class DemoCatalogue
             foreach (var property in properties)
             {
                 index++;
-                if (!providers.Any(v => v.Id == property.Key.VendorId && v.Approved)) continue;
+                if (!providers.Any(v => v.Id == property.Key.VendorId && v.Listed)) continue;
                 var options = property.Where(r => string.IsNullOrEmpty(roomType) || r.Type == roomType)
                     .Select(r => new RoomOption(r, data.Remaining(r, arrival, departure)))
                     .Where(o => o.Available > 0).OrderBy(o => o.Room.Rate).ToArray();
@@ -46,7 +46,7 @@ public static class DemoCatalogue
 
         foreach (var (i, vendor) in providers.Index())
         {
-            if (!vendor.Approved) continue;
+            if (!vendor.Listed) continue;
             var price = quotes.Where(r => r.VendorId == vendor.Id && r.Status == "Confirmed").Min(r => (int?)r.Total);
             yield return new(vendor.Name, service.Details, vendor.Id, price, i + 1, []);
         }

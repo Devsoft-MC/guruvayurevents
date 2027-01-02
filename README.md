@@ -10,7 +10,22 @@ This README is the final, authoritative product and architecture baseline for th
 
 ## Confirmed Product Scope
 
-Guruvayur Events combines self-service booking with staff oversight. Guests and registered customers can combine multiple services under one booking reference. Administrators approve vendor registrations and listings. Staff confirm bookings initially. Eligible services may support automated confirmation later.
+### Phase 1 — Staff-only operations
+
+The initial goal is to get each customer's requirements to authorized admin staff for manual follow-up. Only the owner and authorized staff use the operations dashboard. No customer or vendor account is required.
+
+1. Customers can submit the public enquiry form without signing in. Staff can use the same form to enter the customer's name, phone or WhatsApp number, requested services, preferred dates or times, relevant details such as guest count or pickup location, and special requests. Allow uncertain dates and prices.
+2. Save the enquiry with a reference and show it as **New** in the staff inbox. Receiving an enquiry does not reserve inventory or confirm a booking.
+3. Staff contact the customer, check availability with suppliers, agree on pricing and arrange payment directly. Track follow-up notes and the outcome in the inbox.
+4. Staff can confirm a booking after checking availability or close the enquiry if the customer declines. Neither action requires a payment record.
+
+There is no payment gateway or online checkout in the launch workflow. Staff handle money outside the app. Payment tracking, reconciliation and refund automation are optional future work. Staff sign-in, permissions and reliable database storage for enquiries are launch priorities.
+
+### Phase 2 — Customer and vendor self-service
+
+Apart from anonymous enquiry submission, defer customer and vendor self-service until Phase 2, including registration, sign-in, public booking and checkout, booking history, vendor onboarding and listing management by vendors. Keep the existing demo flows for future reference. Phase 1 must work end to end without customer or vendor action in the app.
+
+The feature descriptions below cover the longer-term product. The staff-only scope takes precedence for Phase 1.
 
 ### Ownership and operations
 
@@ -43,8 +58,8 @@ External vendor registration and approval apply to accommodation, wedding halls,
 - Separate approval of vendors and each listing
 - Organization-scoped vendor access
 - Vendor/partner enquiry and booking management
-- Phase 1 pay-at-property and direct-to-vendor payment tracking; online gateway integration is deferred to Phase 2
-- Status history, payment reconciliation, cancellations and refunds
+- Manual payment arrangements by staff outside the app
+- Enquiry and booking status history and cancellations
 - Audit trails for sensitive administrative actions
 
 ## Brand Direction
@@ -91,9 +106,11 @@ The proposed architecture is a modular monolith with a single secured PostgreSQL
 | Background jobs | Hangfire or Quartz.NET |
 | AI and social integration | Audited AI-assistance services and adapters for approved social-media APIs |
 
-Contabo capacity and deployment configuration, AI provider and social-media providers must be confirmed before their respective implementation work. Payment-provider selection is deferred and does not block Phase 1.
+Contabo capacity and deployment configuration, AI provider and social-media providers must be confirmed before their respective implementation work.
 
 ## PostgreSQL Database Handover
+
+The [31 December workflow gap analysis](docs/database/workflow-gap-analysis.md) compares the customer, vendor, staff and seven service demos with the restored schema. Review the [120-table coverage register](docs/database/table-coverage.md) and [integration plan, permission matrix and acceptance tests](docs/database/integration-roadmap.md) before preparing migrations. The [31 December recovery report](docs/database/recovery-report.md) confirms API readiness, a tested logical backup and a matching live schema. All 120 production tables were empty. The separate [development database](docs/database/development.md) now contains a one-time import of the local demo. The web demo still uses JSON.
 
 See the [data dictionary](docs/database/data-dictionary.md), [relationship audit](docs/database/relationship-audit.md) and [EF Core integration plan](docs/database/ef-core-integration-plan.md).
 
@@ -169,7 +186,7 @@ After creating the other 97 tables, the team ran three SQL batches. All reported
 - **Availability.** Authorized Guruvayur Events staff manage availability centrally. Support manual updates, scheduled reminders and verification history. Flag expired checks for reconfirmation.
 - **Bookings.** Staff approve customer modification requests. Update allocations and inventory together when confirming, changing or cancelling a stay.
 - **Pricing.** Staff manage standard, seasonal, festival, weekend and negotiated rates centrally. Allow authorized overrides and retain the price agreed for each booking.
-- **Payments.** Support full or partial advances, pay-at-property settlement, manual bank transfers, cancellation charges and refunds. Online gateway payments are planned for Phase 2.
+- **Payments.** Staff arrange payments and refunds manually. Any future internal accounting features are independent of enquiry intake.
 - **Cancellation.** Support platform defaults, property and room-type policies, seasonal restrictions and authorized overrides. Save the applicable policy at confirmation.
 
 ### Room inventory functions
@@ -384,7 +401,6 @@ Each AI or social action must record the initiating user, model or provider wher
 - Photography bookings must identify the event schedule, coverage package, crew requirements and agreed deliverables.
 - Catering quotations and bookings must identify the approved menu or package, estimated guest count, dietary requirements, service schedule and venue.
 - Payment state and booking state must remain independent.
-- When a gateway is introduced in Phase 2, payment webhooks must be authenticated and idempotent.
 - Guest booking details require OTP or secure-link verification.
 - Vendor APIs must enforce organization/tenant scope on every query and command.
 - Admin approvals, cancellations, refunds, price changes and publishing actions require audit logs.
@@ -395,11 +411,11 @@ Each AI or social action must record the initiating user, model or provider wher
 2. **M1 — Identity and catalog:** authentication, permissions, vendor approval, listing moderation, property and stay-unit modeling, apartment support, media upload and public category pages.
 3. **M2 — SEO/CMS:** mobile editor, publishing permissions, approval queue, reminders, technical SEO controls, structured data, sitemaps, property/unit landing pages, article pages and search-performance monitoring.
 4. **M3 — Booking workflows:** accommodation and hall paths, flower orders/quotes, transport quotation flow, bridal makeup appointments, photography bookings and catering quotations/bookings.
-5. **M4 — Phase 2 online payments and operations:** payment-provider integration, automated reconciliation, refunds, reporting and support workflow; not required for the Phase 1 pay-at-property release.
+5. **M4 — Operations** covers staff follow-up, reporting and support.
 6. **M5 — Mobile apps:** production MAUI customer app, account and booking history, content consumption, mobile blog/vlog workflows and app-store readiness.
 7. **M6 — Launch hardening:** performance, accessibility, security, backup/restore, SEO validation, UAT and rollout.
 
-An early launch may expose enquiry or quotation paths before all instant-booking and online-payment features are ready.
+For the initial launch, apply the [staff-only scope](#phase-1--staff-only-operations) across these milestones. Staff record enquiries and quotations on behalf of customers.
 
 ## Required Deliverables Before Feature Implementation
 
@@ -422,7 +438,6 @@ The following are unresolved and must be confirmed rather than inferred:
 - Flower, transport, bridal makeup, photography and catering provider commercial terms
 - Actual catalogs and prices
 - Commission or subscription model
-- Phase 2 payment gateway and settlement arrangement; not a Phase 1 blocker
 - Refund and cancellation policies
 - Customer support ownership
 - Initial languages
@@ -441,7 +456,7 @@ The following are unresolved and must be confirmed rather than inferred:
 - Use clearly labeled fixtures only in development and test environments.
 - Keep secrets outside source control.
 - Separate staging and production configuration.
-- Add tests for room and apartment double-booking races, tenant/vendor isolation, permission bypass, notification deduplication, future idempotent payment callbacks, slug and canonical collisions, redirect preservation, sitemap inclusion, structured-data validity, robots/indexing rules and scheduled publishing.
+- Add tests for room and apartment double-booking races, tenant/vendor isolation, permission bypass, notification deduplication, slug and canonical collisions, redirect preservation, sitemap inclusion, structured-data validity, robots/indexing rules and scheduled publishing.
 - Add structured logging, health checks, backups and restore tests.
 - Work in small vertical slices containing any approved migrations, domain logic, API, authorization, UI, tests and documentation.
 
@@ -485,17 +500,26 @@ deploy/nginx/                      Production reverse-proxy template
 
 ### Local customer and staff demo
 
-Run the Blazor project from the repository root and visit [the customer storefront](http://127.0.0.1:5100/).
+Choose one storage mode from the repository root and visit [the customer storefront](http://127.0.0.1:5100/).
+
+For the [PostgreSQL development working copy](docs/database/development.md), use the configured Mac and keep the launcher running.
+
+```bash
+dotnet build src/GuruvayurEvents.Web -c Release
+./scripts/local-postgres.sh
+```
+
+For offline use, start the JSON demo below. The file paths in this section apply to offline storage. The two modes have separate records and do not sync. The private owner shortcut works in both modes.
 
 ```bash
 dotnet run --project src/GuruvayurEvents.Web --launch-profile LocalDemo
 ```
 
-Customers can browse seven services, check room availability and submit requests. Customer pages omit booking lists, payment records, vendor management and prior customer quotes. The server selects room rates and fixed catalogue prices. Staff price the remaining enquiries before confirmation.
+Customers can browse seven services, check room availability and submit requests. Public listings omit private booking and payment records. The server selects room rates and fixed catalogue prices. Staff or the assigned external vendor offer prices for custom requests.
 
 Open a property from [Accommodation](http://127.0.0.1:5100/services/stays) to compare rooms for a date range and guest count. Photos, capacity, amenities and temple distances are illustrative. The map links to the temple area. Staff confirm cancellation terms. **Book now** opens checkout for review. **Add to booking** lets guests combine stays, fixed-price flowers, trips and quote requests across the seven services. The [basket](http://127.0.0.1:5100/booking) totals priced items separately from quotation requests. It is private to the browser and expires after two hours of inactivity or a server restart.
 
-Submitting checks room rates, availability and provider approval under the demo store lock before saving all items together. Pending requests do not hold inventory. Save the shared reference from the receipt. Staff can filter Bookings or Payments by reference and handle each item separately. Guest retrieval and production checkout remain pending.
+Submitting checks room rates, availability and provider approval under the demo store lock before saving all items together. Pending requests do not hold inventory. Save the shared reference from the receipt. Staff can filter Bookings or Payments by reference and handle each item separately. Production checkout remains pending.
 
 [Ambadi Flowermart](http://127.0.0.1:5100/services/flowers) offers 56 sample listings across eight categories. The catalogue uses illustrative photos, including AI-generated examples. **Book Now** opens basket review with a sample unit price multiplied by quantity. **Request Quotation** adds an unpriced item for review and submission. A budget is optional and does not set the price.
 
@@ -507,13 +531,70 @@ Staff can filter the [flower schedule](http://127.0.0.1:5100/admin/flowers#reque
 
 In the [trip schedule](http://127.0.0.1:5100/admin/tours#requests), assign an active vehicle of the requested class and an available driver. Enter a fare for unpriced trips. Confirmation checks for overlapping assignments across the full scheduled journey. There is no travel buffer between trips. Mark trips started and completed independently of payment. Use the roster to add, pause or resume vehicles and drivers. Legacy free-text requests do not reserve either.
 
-For staff, open the generated private file `src/GuruvayurEvents.Web/artifacts/staff.html` in a browser and choose **Open staff dashboard**. Use [the staff dashboard](http://127.0.0.1:5100/admin) directly on subsequent visits. The browser remembers staff access for 14 days with sliding expiration. Sign out before sharing that browser or use a separate private window to test as a customer. Unsigned dashboard visits show the staff access screen. Choose the current private shortcut there or open it directly in a browser. Unsigned staff actions return 404.
+#### Customer accounts and guest access in the local demo
 
-The LocalDemo profile binds to IPv4 loopback on port 5100 and requires Development and `LocalDemo:Enabled=true`. The shortcut is regenerated on startup. Keep it private and never share or publish it. This local shortcut is for development only. Production and the Web profile disable the demo. Production requires staff authentication and permission checks before rollout.
+Open [My bookings](http://127.0.0.1:5100/account) to create an optional customer account or sign in. Use a fictional username and a unique demo password. A signed-in checkout saves all line items under one reference in your account. Staff and vendor logins are separate. Customer sessions last up to eight hours. Sign out before sharing a browser.
 
-Use fictional data only. Try registering and approving an accommodation vendor, adding a room type, changing a rate and requesting a stay. Confirming a request checks availability across all nights. Cancelling an unpaid stay frees those nights. The Payments page records full simulated settlement for a confirmed stay. The demo supports one room per stay item and whole-rupee rates. The dashboard shows all seven services. Open a service card to create a request, or filter Bookings and Payments across services. Flowers and tours use their configured in-house operators. Other non-stay requests require an approved vendor from the matching category before confirmation. Their quotes, dates and requirements are demo records. Detailed delivery, fleet, staffing and venue scheduling workflows remain pending. Existing demo files retain prior records. Resetting the demo replaces local changes with examples for every service.
+- **Guest checkout** requires a fictional email for replacement codes. Keep the receipt reference and private eight-digit code. Choose **Use code and view booking** on the receipt or enter both under [Find my booking](http://127.0.0.1:5100/account#find). Each code expires after ten minutes, five incorrect attempts, successful use or a restart. Guest access lasts up to an hour for one booking.
+- **Replacement codes** require the original reference and email. The demo writes only the latest replacement to the private local file `src/GuruvayurEvents.Web/artifacts/guest-inbox.txt`. No email or SMS is sent. A new code replaces the previous one. To save a guest booking permanently to a demo account, sign into the account and verify the guest reference with a fresh code. Once linked, only that account can retrieve it.
+- **Quotes** for unpriced items in new local basket submissions must be accepted in My bookings before staff or the assigned vendor can confirm. Accepting a quote leaves the item pending. Declining cancels only that item. Older and staff-entered enquiries retain their original handling.
+- **Cancellation requests** apply to unpaid, upcoming items before the applicable fulfilment cutoff. In [Bookings](http://127.0.0.1:5100/admin/bookings?filter=cancellation), authorized staff approve the cancellation or keep the booking. Confirmed inventory stays reserved until approval. Payment recording and fulfilment are blocked during review. Paid bookings and refunds require separate handling.
+- **Data** stays on this machine. Resetting the demo removes customer accounts and booking history. Existing records without ownership data cannot be claimed using just a name or reference. Hosted preview and production do not enable these account routes. Production identity, verified contact delivery, account recovery, refund rules and database integration remain pending.
 
-Under **Administration → Vendor directory**, staff can filter external businesses by service and status, search by name or contact details, edit profiles and review activity. Approve a pending vendor to make them eligible for assignment. Pause an approved vendor with a reason to hide their listings and block new confirmations until staff resume the vendor. Existing bookings and payments stay intact. Contact information and activity are staff-only. Use fictional contact information in this local demo.
+#### Staff administration in the local demo
+
+Open the private file `src/GuruvayurEvents.Web/artifacts/staff.html` on the Mac and choose **Open staff dashboard**. In [Staff & permissions](http://127.0.0.1:5100/admin/staff), create the Super Admin login first. Choose a unique password of 12–256 characters and store it privately. There is no automated owner password recovery. Setup ends shortcut access for that storage mode, including existing shortcut sessions. Sign in at [Staff access](http://127.0.0.1:5100/staff-access) to create staff accounts.
+
+| Access | Allowed work |
+|---|---|
+| Super Admin | All operations, staff management, activity log and demo reset |
+| Manager | All seven services, bookings, vendor approval, rooms, pricing and fleet |
+| Booking Staff | Customer details on enquiries, quotes, bookings, cancellations and service progress |
+| Accountant | Review confirmed bookings and record full payments |
+
+Existing Operations and Finance logins retain their privileges as Manager and Accountant. Existing Flowers and Transport logins keep their limited access until reassigned. New staff can only be assigned one of the three non-owner roles.
+
+Named staff sessions last up to eight hours. Staff can change their own password under **My account**. The owner can change a role, reset a password, suspend or reactivate a login. Each change invalidates prior sessions on the next request. The server checks access before showing pages and before accepting changes, including which service owns a booking.
+
+In PostgreSQL mode, [staff identity and history](docs/database/development.md#staff-identity-on-the-development-vps) use the development identity and audit tables. Offline, staff profiles, password hashes and the last 500 events persist separately in `src/GuruvayurEvents.Web/artifacts/local-demo.staff.json`. The owner sees the latest 50 entries for staff sign-ins, account changes and successful administrative actions. Demo reset replaces business data and keeps staff access. Production identity, organization membership and durable audit storage remain pending.
+
+The LocalDemo profile binds to IPv4 loopback on port 5100 and requires Development and `LocalDemo:Enabled=true`. Unsigned dashboard visits show the staff access screen. Unsigned staff actions return 404. The hosted preview keeps its configured administrator login. Production and the Web profile disable the demo.
+
+#### Staff vendor management in PostgreSQL mode
+
+Super Admin and Manager can use the [vendor directory](http://127.0.0.1:5100/admin/vendors) without vendor accounts. See the [database workflow](docs/database/development.md#staff-vendor-directory) for status changes, booking assignments and offline-only actions.
+
+#### External vendor portal in the offline demo
+
+Open the [vendor portal](http://127.0.0.1:5100/vendor) from the website footer or sign-in screen. Use fictional businesses and a unique demo password. Registration covers accommodation, wedding halls, bridal makeup, photography and catering. Ambadi Flowers and Vinayaka Tours remain staff-operated.
+
+1. Register a business with an email and login. A pending vendor can update contact details and submit a listing. Existing businesses need the owner to use **Issue or replace vendor login** in the [vendor directory](http://127.0.0.1:5100/admin/vendors). This replaces the previous login and invalidates its sessions.
+2. Submit a description, prices and an optional JPEG cover up to 512 KB. Use only sample images suitable for publication. Uploaded bytes are preserved, including metadata. The demo supports one portal listing and one login per business. Accommodation listings include one room type and quantity. Staff can manage additional room types. Other categories use the existing sample packages and schedules.
+3. The owner or Operations staff approve new businesses and review listings separately. Staff can request changes. A previous published listing stays live until the replacement is approved. Existing staff-created demo listings stay available under their current approval. A changed listing requires customers to review any corresponding draft basket item again.
+4. Vendors can close or reopen full dates in India time. Confirmed events and occupied nights prevent closure. Pending requests leave dates open. The portal shows assigned bookings and recorded payments. Vendors can decline a pending request or confirm it with a quote if needed. Staff record settlements. Pausing a business invalidates its sessions and prevents new confirmations.
+5. Test with separate browser profiles for two vendors. Vendor sessions last up to eight hours. The server resolves ownership from the signed-in account on every action. The demo uses separate staff and vendor cookies.
+
+Vendor accounts, password hashes, listing images and bookings are in the private `artifacts/local-demo.json` file under the web project. Never share or publish this file. Resetting the demo removes vendor accounts and listings. Staff accounts are stored separately. The hosted preview and production have no vendor portal enabled. Production still needs organization memberships, account verification and recovery, media processing and database-backed authorization.
+
+#### Local service workflows
+
+Use fictional data only. Try registering and approving an accommodation vendor, adding a room type, changing a rate and requesting a stay. Confirming a request checks availability across all nights. Cancelling an unpaid stay frees those nights. The Payments page records full simulated settlement for a confirmed stay. The demo supports one room per stay item and whole-rupee rates. The dashboard shows all seven services. Open a service card to create a request, or filter Bookings and Payments across services. Flowers and tours use their configured in-house operators. Other non-stay requests require an approved vendor from the matching category before confirmation. Their quotes, dates and requirements are demo records. These schedules and service stages use demo data. Existing demo files retain prior records. Resetting the demo replaces local changes with examples for every service.
+
+**Wedding hall demo** — Visit `/services/halls` or `/admin/halls`. Each approved wedding hall vendor represents one venue with illustrative photos, amenities, capacity and fixed rates. Fresh demo data includes an approved Sandalwood Hall. In an existing demo, approve a hall vendor if none are visible. Search by amenity and guest count, then choose a day in the seven-day calendar. Morning (06:00–13:00) and evening (16:00–22:00) can be reserved separately. Full day (06:00–22:00) overlaps both. All times are IST. Pending requests do not hold slots. Staff confirmation rechecks availability, and cancelling an unpaid reservation releases its slot. Older bookings without structured times occupy the full day when confirmed.
+
+**Bridal makeup demo** — Open [Bridal makeup](http://127.0.0.1:5100/services/makeup) and choose a sample package or custom quotation. Select optional saree draping or floral hair styling, choose a date and use **Check availability**. Each approved studio represents one artist. The seven-day calendar shows hourly starts from 04:00 IST, with all work ending by 21:00 IST. Prices and durations include the selected extras. Custom requests require a description and a staff quote. Use fictional venue details. Profiles, portfolios and prices are illustrative.
+
+Staff can create requests and filter the [appointment schedule](http://127.0.0.1:5100/admin/makeup#requests) by artist and date. Confirmation blocks overlapping appointments for the same artist. Pending requests leave times open, and cancelling an unpaid appointment releases its time. Confirmed legacy enquiries without times occupy the full day. The demo assumes no travel buffer. Fresh data includes Malar Bridal Studio. Existing data requires an approved bridal makeup vendor.
+
+**Photography and videography demo** — Open [Photography](http://127.0.0.1:5100/services/photography), select a package, choose the coverage length and date, then check availability. Portrait, wedding photo, wedding video and combined packages show sample deliverables and prices with up to four extra hours. For custom coverage, request 1–12 hours and describe the deliverables for a staff quote. Profiles, portfolio images and rates are illustrative. Use fictional venue details.
+
+The [staff shoot schedule](http://127.0.0.1:5100/admin/photography#requests) supports filters by studio and date. Staff can create requests, confirm coverage and track editing, readiness and delivery independently of payment. Each approved studio has one crew. Starts are hourly from 05:00 IST and coverage must finish by 23:00 IST. There is no travel buffer. Pending requests do not hold times. Confirmation blocks overlaps and legacy bookings with no structured time occupy the whole day. Staff can cancel unpaid shoots before editing. Delivery stages are simulated and no media files are sent. Fresh demo data includes an approved Jasmine Studio. Existing data requires an approved photography vendor.
+
+**Catering demo** — Open [Catering](http://127.0.0.1:5100/services/catering), choose Kerala breakfast, wedding sadya, a celebration buffet or a custom menu, then enter the date and estimated guest count. **Check availability** shows the seven-day calendar and totals per caterer. Choose a meal time, venue and dietary preference. Describe custom menus and any preference marked Other. Staff confirm special requests. Use fictional details. Photos, menus, prices and capacities are illustrative.
+
+The [staff catering schedule](http://127.0.0.1:5100/admin/catering#requests) supports filters by date and caterer. Breakfast runs 07:00–10:00, lunch 11:00–14:00 and dinner 18:00–21:00 IST. Each caterer has a sample limit of 150, 300 or 500 guests per meal. Confirmed orders share that limit. Pending requests leave places available. Legacy confirmed orders without a meal block the whole day. Staff quote custom menus, confirm orders and track preparation, serving and completion separately from payment. Cancelling an unpaid order before preparation releases capacity. Fresh demo data includes Nila Caterers. Existing data requires an approved catering vendor.
+
+Under **Administration → Vendor directory**, staff can filter external businesses by service and status, search by name or contact details, edit profiles and review activity. Approve a pending vendor to make them eligible for assignment. Pause an approved vendor with a reason to hide their listings and block new confirmations until staff resume the vendor. Existing bookings and payments stay intact. Contact details are available to the business and authorized staff. The vendor history is staff-only. Use fictional contact information in this local demo.
 
 Changes persist in `src/GuruvayurEvents.Web/artifacts/local-demo.json`. Use **Reset demo data** on Overview to restore samples. This prototype runs without the API, PostgreSQL or payment providers. It does not create an Identity user. Run `python3 tests/demo/verify.py` after a Release build with port 5100 free to verify the workflow using temporary records.
 
@@ -561,10 +642,30 @@ enable its TLS server blocks until the Let's Encrypt certificate exists. VPS
 capacity, occupied ports, existing Nginx sites, firewall rules and backup storage
 must be audited before the first production deployment.
 
+### Live enquiry service
+
+The public site routes through Vercel and Nginx to the [production enquiry service](deploy/enquiries.md).
+The [English homepage](https://www.guruvayurevents.com/) and
+[Malayalam homepage](https://www.guruvayurevents.com/?lang=ml) link to seven service guides.
+Customers can choose options with the [wedding planner](https://www.guruvayurevents.com/plan)
+or send requirements directly at [/enquire](https://www.guruvayurevents.com/enquire).
+Service photos are illustrative. The team confirms availability and prices separately.
+The planner carries option codes into the enquiry form. Only options for submitted
+services are added to the message, using the labels in `Demo/Visit.cs`.
+
+Run `python3 tests/demo/customer_site.py --public` for a read-only customer site check.
+The public homepage, service guides, About and Contact pages have English and
+Malayalam URLs in `deploy/vercel/sitemap.xml`. Keep the public host allowlist in
+`vercel.json` aligned with those routes. The origin and all other pages default
+to noindex. Check the public response headers after deploying either layer.
+
+Staff [sign in](https://www.guruvayurevents.com/staff-access) and handle follow-up manually.
+No payment provider, checkout or account creation is involved.
+
 ### Hosted client preview
 
 The Vercel project serves only the files in `deploy/vercel` and forwards application requests to `https://origin.guruvayurevents.com`. Keep that hostname pointed at Contabo. GitHub pushes can update the Vercel routing configuration. The .NET application requires a separate Contabo deployment.
 
-Run the preview from a dedicated directory on the VPS using `docker compose -f compose.preview.yaml up -d --build`. Before the first start, create `preview-data` owned by UID 1654 and seed `preview-data/hosted-demo.json` with a writable copy of `docs/demo/guruvayur-demo.json` owned by the same user. Keep the directory private and preserve it across updates. Supply `PREVIEW_PASSWORD_HASH` in the server's private .env file as an ASP.NET Core Identity password hash generated using `PasswordHasher<string>.HashPassword` for the username `admin`. Keep the password in a private password manager. Use a fresh random value for each rotation and recreate the container.
+The original preview is separate from the public site. Run the preview from a dedicated directory on the VPS using `docker compose -f compose.preview.yaml up -d --build`. Before the first start, create `preview-data` owned by UID 1654 and seed `preview-data/hosted-demo.json` with a writable copy of `docs/demo/guruvayur-demo.json` owned by the same user. Keep the directory private and preserve it across updates. Supply `PREVIEW_PASSWORD_HASH` in the server's private .env file as an ASP.NET Core Identity password hash generated using `PasswordHasher<string>.HashPassword` for the username `admin`. Keep the password in a private password manager. Use a fresh random value for each rotation and recreate the container.
 
 The hosted mode requires Staging and HostedDemo__Enabled=true. Nginx terminates TLS, sets X-Forwarded-Proto to https and proxies the web routes to 127.0.0.1:4110. Keep the port private. Verify /health/live, /services/stays, /_framework/blazor.web.js and /admin before sharing. The preview uses fictional data, simulated transactions and a single shared staff password. Never use this configuration for real customers.

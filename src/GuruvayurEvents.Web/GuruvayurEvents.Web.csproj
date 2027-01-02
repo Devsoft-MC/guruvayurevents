@@ -4,6 +4,7 @@
     <RequiresAspNetWebAssets>true</RequiresAspNetWebAssets>
   </PropertyGroup>
   <ItemGroup>
+    <PackageReference Include="Npgsql" />
     <Content Remove="artifacts/**" />
   </ItemGroup>
 </Project>

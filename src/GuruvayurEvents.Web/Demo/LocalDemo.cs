@@ -33,21 +33,59 @@ public static class LocalDemo
         });
 
         app.UseAuthentication();
+        var store = app.Services.GetRequiredService<DemoStore>();
         app.Use(async (context, next) =>
         {
-            if (context.Request.Path.StartsWithSegments("/admin") && !context.User.IsInRole("Administrator"))
+            if (!context.Request.Path.StartsWithSegments("/admin", out var rest))
             {
-                if (HttpMethods.IsGet(context.Request.Method))
-                    context.Response.Redirect("/staff-access");
-                else
-                    context.Response.StatusCode = StatusCodes.Status404NotFound;
+                await next(context);
                 return;
+            }
+            var user = context.User;
+            var valid = user.Identity?.AuthenticationType == "LocalDemo" && (hosted
+                ? user.IsInRole(StaffAccessRules.Owner) && user.FindFirstValue(ClaimTypes.NameIdentifier) == "preview-admin"
+                : store.CurrentStaff(user));
+            if (!valid)
+            {
+                if (user.Identity?.IsAuthenticated == true) await context.SignOutAsync("LocalDemo");
+                if (HttpMethods.IsGet(context.Request.Method)) context.Response.Redirect("/staff-access");
+                else context.Response.StatusCode = StatusCodes.Status404NotFound;
+                return;
+            }
+            if (!hosted && store.UsesPostgres && !user.HasStaffAccount() &&
+                rest.Value is not ("/staff" or "/staff/setup-owner" or "/sign-out"))
+            {
+                if (HttpMethods.IsGet(context.Request.Method)) context.Response.Redirect("/admin/staff");
+                else context.Response.StatusCode = StatusCodes.Status403Forbidden;
+                return;
+            }
+            if (!HttpMethods.IsPost(context.Request.Method))
+            {
+                var section = rest.Value?.Trim('/') ?? "";
+                var home = StaffAccessRules.Home(user.Role());
+                if (section == "" && home != "/admin")
+                {
+                    context.Response.Redirect(home);
+                    return;
+                }
+                if (!StaffAccessRules.PageAllowed(user.Role(), section) || hosted && section == "staff"
+                    || section == "customers" && !store.UsesPostgres
+                    || section == "account" && !user.HasStaffAccount())
+                {
+                    context.Response.StatusCode = StatusCodes.Status403Forbidden;
+                    return;
+                }
             }
             await next(context);
         });
 
         if (hosted) MapHostedLogin(app);
-        else MapLocalShortcut(app);
+        else
+        {
+            MapLocalShortcut(app);
+            MapStaffAccounts(app);
+            if (store.UsesPostgres) app.MapStaffCustomers();
+        }
 
         app.MapPost("/admin/sign-out", async (HttpContext context, IAntiforgery antiforgery) =>
         {
@@ -70,25 +108,62 @@ public static class LocalDemo
         app.MapPost("/admin/action/{operation}", async (string operation, HttpContext context,
             IAntiforgery antiforgery, DemoStore store) =>
         {
-            if (!context.User.IsInRole("Administrator")) return Results.StatusCode(403);
             if (!await antiforgery.IsRequestValidAsync(context)) return Results.BadRequest();
             var form = await context.Request.ReadFormAsync();
             var service = DemoService.All.FirstOrDefault(s => s.Key == form["service"].ToString());
             var section = operation switch
             {
-                "vendor" or "profile" or "pause" or "resume" or "approve" => "/vendors",
+                "vendor-login" or "listing-approve" or "listing-return" or "vendor" or "profile" or "pause" or "resume" or "approve" => "/vendors",
+                "hall-request" => "/halls",
+                "makeup-request" => "/makeup",
+                "photo-request" or "photo-stage" => "/photography",
+                "catering-request" or "catering-stage" => "/catering",
                 "room" or "rate" => "/rooms",
                 "request" or "confirm" or "cancel" => "/bookings",
                 "trip-stage" or "trip-request" or "fleet-add" or "fleet-pause" or "fleet-resume" => "/tours",
                 "flower-stage" or "flower-request" => "/flowers",
                 "paid" or "service-paid" => "/payments",
                 "service-request" when service != null => "/" + service.Key,
-                "service-confirm" or "service-cancel" => "/bookings",
+                "service-quote" or "service-keep" or "keep" or "service-confirm" or "service-cancel" => "/bookings",
                 _ => ""
             };
-            var result = store.Apply(operation, form);
+            if (hosted && operation is ("vendor-login" or "listing-approve" or "listing-return")) return Results.StatusCode(403);
+            var result = store.StaffAction(context.User, operation, form, hosted);
+            if (result == "forbidden") return Results.StatusCode(403);
             return Results.LocalRedirect($"/admin{section}?result={result}");
         });
+    }
+
+    private static void MapStaffAccounts(WebApplication app)
+    {
+        app.MapPost("/staff-login", async (HttpContext context, IAntiforgery antiforgery, DemoStore store) =>
+        {
+            if (!await antiforgery.IsRequestValidAsync(context)) return Results.BadRequest();
+            var form = await context.Request.ReadFormAsync();
+            var user = store.Login(form["username"].ToString(), form["password"].ToString());
+            if (user == null) return Results.LocalRedirect("/staff-access?failed=true");
+            await context.SignInAsync("LocalDemo", user, new AuthenticationProperties
+            {
+                ExpiresUtc = DateTimeOffset.UtcNow.AddHours(8), AllowRefresh = false
+            });
+            return Results.LocalRedirect(StaffAccessRules.Home(user.Role()));
+        }).RequireRateLimiting("staff-login");
+
+        app.MapPost("/admin/staff/{operation}", async (string operation, HttpContext context,
+            IAntiforgery antiforgery, DemoStore store) =>
+        {
+            if (!await antiforgery.IsRequestValidAsync(context)) return Results.BadRequest();
+            var result = store.ChangeStaff(context.User, operation, await context.Request.ReadFormAsync());
+            if (result == "forbidden") return Results.StatusCode(403);
+            if (operation is "change-password" or "setup-owner")
+            {
+                if (result != "saved") return Results.LocalRedirect(
+                    (operation == "setup-owner" ? "/admin/staff?result=" : "/admin/account?result=") + result);
+                await context.SignOutAsync("LocalDemo");
+                return Results.LocalRedirect(operation == "setup-owner" ? "/staff-access?created=true" : "/staff-access?changed=true");
+            }
+            return Results.LocalRedirect("/admin/staff?result=" + result);
+        }).RequireRateLimiting("staff-changes");
     }
 
     private static void MapHostedLogin(WebApplication app)
@@ -134,7 +209,7 @@ public static class LocalDemo
 
         app.MapPost("/demo-staff", async (HttpContext context) =>
         {
-            if (!context.Request.HasFormContentType || (await context.Request.ReadFormAsync())["key"].ToString() != secret)
+            if (!app.Services.GetRequiredService<DemoStore>().NeedsOwner || !context.Request.HasFormContentType || (await context.Request.ReadFormAsync())["key"].ToString() != secret)
                 return Results.LocalRedirect("/staff-access?expired=true");
             var identity = new ClaimsIdentity(
                 [new Claim(ClaimTypes.NameIdentifier, "local-demo"), new Claim(ClaimTypes.Name, "Demo Admin"),

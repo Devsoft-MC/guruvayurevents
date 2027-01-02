@@ -1,0 +1,158 @@
+@{
+    var v = new Visit(Context);
+    var guide = Service == null ? null : Guides[Service.Key];
+    var category = Service == null ? null : Visit.Categories[Service.Key];
+    var intro = v.Text(guide?.Intro ?? "Plan a wedding or family visit in Guruvayur, Kerala. Ask about accommodation, wedding halls, flowers, travel, makeup, photography and catering.", category?.Intro ?? "ഗുരുവായൂരിൽ വിവാഹവും കുടുംബയാത്രയും ആസൂത്രണം ചെയ്യാം.");
+    var enquiry = v.Url(Service == null ? "/enquire" : "/enquire?service=" + Service.Key);
+}
+<VisitorMetadata Path="@(Service == null ? "/" : "/services/" + Service.Key)" Description="@intro" />
+<div class="storefront visitor">
+    @if (Service == null)
+    {
+        <section class="welcome heritage-hero">
+            <div class="hero-copy">
+                <p class="eyebrow">@v.Text("Guruvayur · Kerala","ഗുരുവായൂർ · കേരളം")</p>
+                <h1>@v.Text("Plan your wedding", "വിവാഹവും യാത്രയും") <span>@v.Text("or family visit", "ആസൂത്രണം ചെയ്യാം")</span></h1>
+                <p>@v.Text("From garlands for the ceremony to a room for every guest, tell us what you need in one enquiry.", "വിവാഹമാല മുതൽ അതിഥികൾക്കുള്ള താമസം വരെ, വേണ്ടതെല്ലാം ഒറ്റ അന്വേഷണത്തിൽ അറിയിക്കാം.")</p>
+                <a class="hero-action" href="@enquiry">@v.Text("Send an enquiry", "അന്വേഷണം അയയ്ക്കുക") →</a>
+                <a class="find-booking" href="@v.Url("/plan")">@v.Text("Build a wedding package","വിവാഹ പാക്കേജ് ഒരുക്കാം")</a>
+            </div>
+        </section>
+    }
+    else if (guide != null && category != null)
+    {
+        <nav class="crumb" aria-label="Breadcrumb"><a href="@v.Url("/")">@v.Text("Home","ഹോം")</a> / <a href="@v.Url("/")#our-services">@v.Text("Services","സേവനങ്ങൾ")</a> / @v.Title(Service)</nav>
+        <section class="guide-intro">
+            <div>
+                <p class="eyebrow">@(guide.Operator ?? v.Text("Guruvayur · Kerala","ഗുരുവായൂർ · കേരളം"))</p>
+                <h1>@v.Title(Service)</h1>
+                <p>@intro</p>
+                <a class="hero-action" href="@enquiry">@v.Text("Send an enquiry","അന്വേഷണം അയയ്ക്കുക") →</a>
+                <a class="guide-chat" href="@Chat(Service.Title)" target="_blank" rel="noopener">@v.Text("Ask on WhatsApp","വാട്സ്ആപ്പിൽ ചോദിക്കൂ")</a>
+            </div>
+            <img src="/demo/@(Service.Key)-1.jpg" alt="" fetchpriority="high" />
+        </section>
+        <section class="options-panel">
+            <h2>@v.Text("What would you like to enquire about?", "എന്തൊക്കെയാണ് വേണ്ടത്?")</h2>
+            <form method="get" action="/enquire">
+                @if (v.Malayalam) { <input type="hidden" name="lang" value="ml" /> }
+                <input type="hidden" name="service" value="@Service.Key" />
+                @foreach (var option in category.Options)
+                {
+                    <label><input type="checkbox" name="choice" value="@option.Code" />@v.Text(option.English,option.Malayalam)</label>
+                }
+                <button>@v.Text("Continue to enquiry", "തുടരുക") →</button>
+            </form>
+        </section>
+        <section class="guide-plan">
+            <div>
+                <p class="eyebrow">@v.Text("Planning guide","ആസൂത്രണം")</p>
+                <h2>@v.Text("What to include","അറിയിക്കേണ്ട കാര്യങ്ങൾ")</h2>
+                @if (v.Malayalam)
+                {
+                    <p>@Tips[Service.Key]</p>
+                }
+                else
+                {
+                    @foreach (var point in guide.Points)
+                    {
+                        <h3>@point.Label</h3>
+                        <p>@point.Tip</p>
+                    }
+                }
+                <a href="@enquiry">@v.Text("Enquire about " + Service.Title, "അന്വേഷണം അയയ്ക്കുക") →</a>
+            </div>
+            <figure>
+                @for (var i = 2; i <= 3; i++)
+                {
+                    <img loading="lazy" src="/demo/@(Service.Key)-@(i).jpg" alt="" />
+                }
+                <figcaption>@v.Text("Illustrative photos. Please confirm the options and price for your dates with our team.","ചിത്രങ്ങൾ ഉദാഹരണങ്ങൾ മാത്രം. ലഭ്യതയും നിരക്കും ഞങ്ങളോട് ചോദിച്ചറിയുക.")</figcaption>
+            </figure>
+        </section>
+    }
+    <section id="our-services" class="homepage-section">
+        <div class="section-heading">
+            <p class="eyebrow">@v.Text("Plan your visit","യാത്ര ആസൂത്രണം ചെയ്യാം")</p>
+            <h2>@(Service == null ? v.Text("Our services","ഞങ്ങളുടെ സേവനങ്ങൾ") : v.Text("Explore other services","മറ്റ് സേവനങ്ങൾ"))</h2>
+        </div>
+        <div class="guide-grid">
+            @foreach (var item in DemoService.All.Where(s => s.Key != Service?.Key))
+            {
+                <a href="@v.Url("/services/" + item.Key)">
+                    <img loading="lazy" src="/demo/@(item.Key)-1.jpg" alt="" />
+                    <strong>@v.Title(item) <span aria-hidden="true">↗</span></strong>
+                    <small>@v.Text(Guides[item.Key].Caption,Visit.Categories[item.Key].Options[0].Malayalam)</small>
+                </a>
+            }
+        </div>
+    </section>
+    <section class="visit-plan">
+        <div>
+            <p class="eyebrow">@v.Text("One enquiry for your group","കുടുംബത്തിനായി ഒറ്റ അന്വേഷണം")</p>
+            <h2>@v.Text("What would you like to arrange?","എന്തൊക്കെ ഒരുക്കണം?")</h2>
+            <p>@v.Text("Choose a starting point. You can change any selection before sending.","ആവശ്യമുള്ളവ തിരഞ്ഞെടുക്കൂ. അയയ്ക്കുന്നതിന് മുമ്പ് മാറ്റാം.")</p>
+        </div>
+        <div>
+            <a href="@v.Url("/enquire?service=halls&service=flowers&service=makeup&service=photography&service=catering")">@v.Text("Wedding ceremony & meal","വിവാഹവും സദ്യയും") →</a>
+            <a href="@v.Url("/enquire?service=stays&service=tours")">@v.Text("Family stay & transport","താമസവും യാത്രയും") →</a>
+            <a href="@v.Url("/plan")">@v.Text("Build your wedding package","വിവാഹ പാക്കേജ് ഒരുക്കാം") →</a>
+        </div>
+    </section>
+    <section class="visit-faq">
+        <h2>@v.Text("Before you enquire","പതിവ് ചോദ്യങ്ങൾ")</h2>
+        <details><summary>@v.Text("Can I enquire before I know the date?","തീയതി ഉറപ്പിക്കുന്നതിന് മുമ്പ് അന്വേഷിക്കാമോ?")</summary><p>@v.Text("Yes. Give a rough date range or leave the date open. An estimated guest count helps us narrow down the options.","അതെ. ഏകദേശ തീയതിയും അതിഥികളുടെ എണ്ണവും മതിയാകും. തീയതി പിന്നീട് അറിയിക്കാം.")</p></details>
+        <details><summary>@v.Text("How do I get a price?","നിരക്ക് എങ്ങനെ അറിയാം?")</summary><p>@v.Text("Send your requirements and a phone or WhatsApp number. Our team will contact you to discuss availability and prices.","ആവശ്യങ്ങളും ഫോൺ നമ്പറും അയയ്ക്കൂ. നിരക്കും ലഭ്യതയും അറിയിക്കാൻ ഞങ്ങൾ ബന്ധപ്പെടും.")</p></details>
+        <details><summary>@v.Text("Does an enquiry reserve my date?","അന്വേഷണം അയച്ചാൽ ബുക്കിങ് ഉറപ്പാകുമോ?")</summary><p>@v.Text("No. Keep your enquiry reference for follow-up. We confirm bookings separately. No payment is required to enquire.","ഇല്ല. റഫറൻസ് നമ്പർ സൂക്ഷിക്കുക. ലഭ്യത പരിശോധിച്ച ശേഷം ബുക്കിങ് പ്രത്യേകം സ്ഥിരീകരിക്കും. അന്വേഷിക്കാൻ പണം നൽകേണ്ടതില്ല.")</p></details>
+        <a href="@v.Url("/contact")">@v.Text("Contact our team in West Nada","പടിഞ്ഞാറേ നടയിലെ ഞങ്ങളുടെ ടീമിനെ ബന്ധപ്പെടൂ") →</a>
+    </section>
+</div>
+@code {
+    [CascadingParameter] private HttpContext Context { get; set; } = default!;
+    private static readonly Dictionary<string,string> Tips = new()
+    {
+        ["flowers"] = "പൂവിന്റെ ഇനം, നിറം, എണ്ണം, അലങ്കരിക്കേണ്ട സ്ഥലം, എത്തിക്കേണ്ട സമയവും വിലാസവും.",
+        ["tours"] = "യാത്ര തുടങ്ങുന്ന സ്ഥലവും സമയവും, ലക്ഷ്യസ്ഥാനം, യാത്രക്കാരുടെയും ലഗേജിന്റെയും എണ്ണം, മടക്കയാത്രയുടെ വിവരങ്ങൾ.",
+        ["stays"] = "വരുന്നതും മടങ്ങുന്നതുമായ തീയതികൾ, മുറികളുടെ എണ്ണം, കുട്ടികളും മുതിർന്നവരും എത്രപേർ, ബജറ്റ്, പാർക്കിങ് സൗകര്യം.",
+        ["halls"] = "ചടങ്ങിന്റെ സമയവും അതിഥികളുടെ എണ്ണവും, സദ്യയുടെ പന്തികൾ, വസ്ത്രം മാറാനുള്ള മുറികൾ, പാർക്കിങ് സൗകര്യം.",
+        ["makeup"] = "ഒരുങ്ങേണ്ട സമയം, സ്ഥലം, എത്രപേർ, ഹെയർ സ്റ്റൈൽ, പൂക്കൾ, സാരി എന്നിവ സംബന്ധിച്ച ഇഷ്ടങ്ങൾ.",
+        ["photography"] = "സ്ഥലം, സമയം, എത്ര മണിക്കൂർ ചിത്രീകരണം വേണം, ഫോട്ടോയും വീഡിയോയും ആൽബവും എങ്ങനെ ലഭിക്കണം.",
+        ["catering"] = "ഭക്ഷണ ഇനങ്ങൾ, ആളുകളുടെ എണ്ണം, സമയം, സ്ഥലം, ഭക്ഷണ നിയന്ത്രണങ്ങൾ, വിളമ്പാനും വൃത്തിയാക്കാനും ആവശ്യമായ സഹായം."
+    };
+    [Parameter] public DemoService? Service { get; set; }
+    private static string Chat(string title) => "https://wa.me/918157949456?text=" +
+        Uri.EscapeDataString($"Hello, I would like to ask about {title} in Guruvayur.");
+
+    private record Guide(string Caption, string Intro, (string Label, string Tip)[] Points, string? Operator = null);
+    private static readonly Dictionary<string,Guide> Guides = new()
+    {
+        ["flowers"] = new("Garlands, bouquets and décor", "Plan flowers for the ceremony, the wedding car or the venue with Ambadi Flowermart.", [
+            ("Garlands and bouquets", "Tell us which flowers and colours you prefer, how many pieces you need and whether you want matching pairs."),
+            ("Venue decoration", "Describe the entrance, stage or car and give approximate dimensions. You can share a reference photo on WhatsApp."),
+            ("Collection or delivery", "Include the venue, ceremony time and when you need the flowers ready.")], "Ambadi Flowermart"),
+        ["tours"] = new("Pickups and group travel", "Ask Vinayaka Tours about station pickups, transfers between venues and day trips from Guruvayur.", [
+            ("Route", "List the pickup point, destination and any stops in order. Mention whether you need a return trip."),
+            ("Passengers", "Include adults, children, luggage and any boarding assistance your group needs."),
+            ("Timing", "Share your arrival time and the time you need to reach the venue. Ask about waiting charges, tolls and parking.")], "Vinayaka Tours"),
+        ["stays"] = new("Rooms for families and groups", "Find a place to stay near the temple or your wedding venue. Tell us where your group needs to be each morning.", [
+            ("Rooms", "Include adults, children and the number of rooms. Mention extra beds, air conditioning or accessible rooms."),
+            ("Arrival and departure", "Share check-in and check-out dates. If your train arrives early, ask about early check-in."),
+            ("Location", "Tell us your preferred area, walking distance and parking needs, plus your budget per night.")]),
+        ["halls"] = new("Venues, seating and dining", "Ask about wedding venues in Guruvayur for a ceremony, reception or family gathering.", [
+            ("Guest count", "Estimate how many guests will attend the ceremony and how many will dine in each sitting."),
+            ("Time slot", "Include the event time and how early decorators and caterers need access."),
+            ("Facilities", "Tell us about changing rooms, step-free access, parking and stage requirements. Ask what the rental covers.")]),
+        ["makeup"] = new("Bridal styling and draping", "Plan the bridal look and a getting-ready schedule that fits the ceremony and photographs.", [
+            ("Ready-by time", "Give the time everyone needs to be ready, including travel to the venue."),
+            ("Styling", "Mention makeup preferences, saree draping, hairstyle and hair flowers. Include any changes of look."),
+            ("Location and group", "Share the getting-ready location and how many family members also need styling.")]),
+        ["photography"] = new("Ceremony photos and video", "Choose the moments you want covered, from getting ready to the family gathering after the ceremony.", [
+            ("Coverage", "List each venue, start time and expected duration. Check the venue’s photography rules before confirming."),
+            ("Photography or video", "Tell us if you need portraits, candid photos, video or a combination."),
+            ("Delivery", "Ask about edited images, albums, highlight films, file formats and delivery dates.")]),
+        ["catering"] = new("Menus and meal service", "Discuss a Kerala sadya, breakfast or another meal for your guests in Guruvayur.", [
+            ("Menu", "Tell us the type of meal and preferred dishes. Flag allergies or dietary restrictions for discussion with the caterer."),
+            ("Numbers", "Estimate adult and child portions, serving time and how many sittings you expect."),
+            ("Venue setup", "Share the venue and ask whether serving staff, utensils, delivery and cleanup are included.")])
+    };
+}

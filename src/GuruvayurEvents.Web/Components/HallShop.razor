@@ -1,0 +1,121 @@
+@using System.Globalization
+@{
+    var first = Arrival ?? DemoData.Today.AddDays(1);
+    var valid = first >= DemoData.Today && first.DayNumber <= DateOnly.MaxValue.DayNumber - 6 && Guests is null or > 0;
+    var venues = Vendors.Where(v => v.Listed && v.Service == "Wedding halls").Select(Hall.For)
+        .Where(h => h.Capacity >= (Guests ?? 1) && (h.Vendor.Name + " " + h.Amenities)
+            .Contains(Search?.Trim() ?? "", StringComparison.OrdinalIgnoreCase))
+        .OrderBy(h => h.Price("Morning")).ToArray();
+}
+<div class="catalogue">
+    <div class="catalogue-links">
+        <a href="@(Staff ? "/admin" : "/")">← All services</a>
+        @if (Staff) { @if (StaffAccessRules.PageAllowed(Context.User.Role(), "vendors")) { <a href="/admin/vendors">Manage vendors</a> } <a href="#requests">Booking requests ↓</a> }
+    </div>
+    <form class="catalogue-search" method="get" action="@Path">
+        <label>Venue or amenity<input type="search" name="search" value="@Search" placeholder="Hall name, parking…" /></label>
+        <label>Event date<input type="date" name="arrival" min="@Iso(DemoData.Today)" value="@Iso(first)" required /></label>
+        <label>Guests<input type="number" name="guests" min="1" value="@Guests" placeholder="Any capacity" /></label>
+        <button>Check availability</button>
+    </form>
+    @if (!valid)
+    {
+        <p role="alert">Choose a current or future week and a positive guest count.</p>
+    }
+    else
+    {
+        <div class="line"><strong>@venues.Length matching @(venues.Length == 1 ? "venue" : "venues") · Guruvayur</strong><a href="@Path">Clear filters</a></div>
+        <small>Illustrative venues, photos and rates. Times are in IST. Only staff confirmation reserves a slot.</small>
+        @if (venues.Length == 0) { <p>No matching halls. Try fewer guests or another amenity.</p> }
+        @foreach (var hall in venues)
+        {
+            var id = hall.Vendor.Id;
+            var slots = HallReservation.Slots.Where(s => Data.HallFree(id, first, s)).ToArray();
+            <article class="listing" id="hall-@id">
+                <div class="listing-main">
+                    <div class="hall-gallery">
+                        @for (var i = 0; i < 3; i++)
+                        {
+                            @if (i == 0 && hall.Vendor.Published?.Cover != null)
+                            {
+                                <a href="#hall-@id"><ListingCover Offer="hall.Vendor.Published" Alt="@hall.Vendor.Name" /></a>
+                                continue;
+                            }
+                            var photo = (hall.Photo - 1 + i) % 3 + 1;
+                            var url = $"/demo/halls-{photo}.jpg";
+                            <a href="@url"><img src="@url" alt="Illustrative hall photo @photo" loading="lazy" /></a>
+                        }
+                    </div>
+                    <div class="listing-copy">
+                        <span class="badge">Up to @hall.Capacity guests</span>
+                        <h2>@hall.Vendor.Name</h2>
+                        <p>@hall.Amenities</p>
+                        <p>@hall.Vendor.Published?.Description</p>
+                    </div>
+                    <div class="listing-price">
+                        @foreach (var slot in HallReservation.Slots)
+                        {
+                            <small>@slot · @HallReservation.Hours(slot)</small>
+                            <strong>@BookingList.Money(hall.Price(slot))</strong>
+                        }
+                    </div>
+                </div>
+                <h3>Availability · @first.ToString("dd MMM yyyy")</h3>
+                <nav class="hall-week" aria-label="Availability for @hall.Vendor.Name">
+                    @for (var offset = 0; offset < 7; offset++)
+                    {
+                        var day = first.AddDays(offset);
+                        var free = HallReservation.Slots.Count(s => Data.HallFree(id, day, s));
+                        var url = $"{Path}?arrival={Iso(day)}&guests={Guests}&search={Uri.EscapeDataString(Search ?? "")}#hall-{id}";
+                        <a href="@url" aria-current="@(offset == 0 ? "date" : null)">
+                            @day.ToString("ddd dd MMM")
+                            <small>@(free == 0 ? "Unavailable" : free == 3 ? "All slots" : Data.HallFree(id, day, "Morning") ? "Morning" : "Evening")</small>
+                        </a>
+                    }
+                </nav>
+                @if (slots.Length == 0)
+                {
+                    <p>No slots left for this date. Choose another day above.</p>
+                }
+                else
+                {
+                    <form method="post" action="@(Staff ? "/admin/action/hall-request" : "/booking/add")">
+                        <AntiforgeryToken />
+                        <input type="hidden" name="service" value="halls" />
+                        <input type="hidden" name="vendor" value="@id" />
+                        <input type="hidden" name="day" value="@Iso(first)" />
+                        @if (Staff)
+                        {
+                            <label>Customer alias<input name="name" maxlength="80" required /></label>
+                        }
+                        else
+                        {
+                            <input type="hidden" name="revision" value="@Context.Basket()?.Revision" />
+                        }
+                        <label>Time slot<select name="slot" required>
+                            @foreach (var slot in slots)
+                            {
+                                <option value="@slot">@slot · @BookingList.Money(hall.Price(slot))</option>
+                            }
+                        </select></label>
+                        <label>Guests<input type="number" name="guests" value="@Guests" min="1" max="@hall.Capacity" required /></label>
+                        <label class="requirements">Event notes (optional)<input name="details" maxlength="160" placeholder="Ceremony, seating, décor…" /></label>
+                        <button>@(Staff ? "Add request" : "Add to booking")</button>
+                    </form>
+                }
+            </article>
+        }
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public DemoData Data { get; set; } = default!;
+    [Parameter, EditorRequired] public Vendor[] Vendors { get; set; } = [];
+    [Parameter] public bool Staff { get; set; }
+    [CascadingParameter] private HttpContext Context { get; set; } = default!;
+    [SupplyParameterFromQuery] public DateOnly? Arrival { get; set; }
+    [SupplyParameterFromQuery] public int? Guests { get; set; }
+    [SupplyParameterFromQuery] public string? Search { get; set; }
+    private string Path => Staff ? "/admin/halls" : "/services/halls";
+    private static string Iso(DateOnly day) => day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+}

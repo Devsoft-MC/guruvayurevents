@@ -1,0 +1,138 @@
+@{
+    var stage = Enquiry.Stages.Contains(Stage) ? Stage! : "";
+    var pageNumber = int.TryParse(Offset, out var n) && n is > 0 and <= 1000000 ? n : 1;
+    var rows = Store.Inbox(Context.User, stage, pageNumber);
+    var people = Store.EnquiryStaff();
+    var bookings = Store is LiveEnquiries live && live.Authorized(Context.User) &&
+        live.Bookings?.Allowed(Context.User) == true ? live.Bookings : null;
+    var phones = rows.Take(25).Where(r => r.Status == "Confirmed" && r.Request.Booking == null)
+        .Select(r => r.Request.Phone).ToArray();
+    var providers = phones.Length > 0 ? bookings?.Suppliers() : null;
+    var customers = phones.Length > 0 ? bookings?.Customers(phones) : null;
+}
+@if (Updated == "booked") { <p role="status" class="notice">Booking created. The reference is listed with the enquiry.</p> }
+@if (Updated == "yes") { <p role="status" class="notice">Follow-up saved.</p> }
+@if (Updated == "conflict") { <p role="alert" class="notice problem">Update failed. Check the latest status, customer and provider details before trying again.</p> }
+@if (bookings != null)
+{
+    var today = bookings.Today();
+    var total = today[""];
+    <details class="enquiry-row">
+        <summary>Today in India · @total.Received enquiries received · @total.Booked booked</summary>
+        <p>Bookings count confirmed or completed requests received today. A request can include several services.</p>
+        <table>
+            <thead><tr><th>Service</th><th>Received</th><th>Booked</th></tr></thead>
+            <tbody>
+                @foreach (var service in DemoService.All)
+                {
+                    var counts = today.GetValueOrDefault(service.Key);
+                    <tr><th scope="row">@service.Title</th><td>@counts.Received</td><td>@counts.Booked</td></tr>
+                }
+            </tbody>
+        </table>
+    </details>
+}
+<p><a href="/enquire" target="_blank" rel="noopener">Enter an enquiry for a customer ↗</a></p>
+<form method="get" action="/admin/enquiries">
+    <label>Filter by status<select name="stage">
+        <option value="">All statuses</option>
+        @foreach (var option in Enquiry.Stages) { <option selected="@(stage == option)">@option</option> }
+    </select></label>
+    <button>Show enquiries</button>
+</form>
+@if (rows.Count == 0) { <p>No enquiries to show.</p> }
+@foreach (var row in rows.Take(25))
+{
+    var item = row.Request;
+    var assigned = item.History.LastOrDefault()?.Assigned ?? "";
+    <section class="enquiry-row">
+        <p class="eyebrow">@item.Reference · @Display(item.Created)</p>
+        <h2>@item.Name · @row.Status</h2>
+        <p><a href="tel:@item.Phone">@item.Phone</a> · @(assigned == "" ? "Unassigned" : assigned)</p>
+        <strong>@string.Join(", ", DemoService.All.Where(s => item.Services.Contains(s.Key)).Select(s => s.Title))</strong>
+        <p>@(item.When == "" ? "Dates open" : item.When) @(item.Guests == "" ? "" : $" · {item.Guests} guests")</p>
+        <p class="enquiry-note">@item.Details</p>
+        @if (item.Booking is { } booking)
+        {
+            <h3>Booking @booking.Reference · Customer #@booking.CustomerId</h3>
+            @foreach (var line in booking.Items)
+            {
+                <p>@DemoService.All.Single(s => s.Key == line.Key).Title · @line.Provider · @line.Date.ToString("dd MMM yyyy")</p>
+            }
+        }
+        else if (row.Status == "Confirmed" && customers != null && providers != null)
+        {
+            <details>
+                <summary>Create booking</summary>
+                <form method="post" action="/admin/enquiries/book">
+                    <AntiforgeryToken />
+                    <input type="hidden" name="id" value="@row.Id" />
+                    <input type="hidden" name="revision" value="@row.Revision" />
+                    <label>Customer · @item.Phone<select name="customer" required>
+                        <option value="">Select a matching customer or create one</option>
+                        @foreach (var match in customers[StaffBookings.Digits(item.Phone)])
+                        {
+                            <option value="@match.Id">@match.Name · #@match.Id</option>
+                        }
+                        <option value="0">Create new customer · @item.Name</option>
+                    </select></label>
+                    @foreach (var service in DemoService.All.Where(s => item.Services.Contains(s.Key)))
+                    {
+                        var choices = providers.Where(o => o.Service == StaffBookings.Category(service)).ToList();
+                        <fieldset>
+                            <legend>@service.Title</legend>
+                            <label>Service date<input type="date" name="date-@service.Key" required /></label>
+                            <label>Provider<select name="provider-@service.Key" required>
+                                <option value="">@(choices.Count == 0 ? "No eligible provider configured" : "Choose a provider")</option>
+                                @foreach (var option in choices)
+                                {
+                                    <option value="@option.Value">@option.Provider @(option.VendorId is long v ? $" · #{v}" : "")</option>
+                                }
+                            </select></label>
+                        </fieldset>
+                    }
+                    <label><input type="checkbox" name="checked" value="yes" required /> I verified availability with each provider.</label>
+                    <small>This records the booking without reserving inventory or collecting payment.</small>
+                    <button>Create booking</button>
+                </form>
+            </details>
+        }
+        <details>
+            <summary>Follow up · @item.History.Length updates</summary>
+            @foreach (var change in item.History.Reverse())
+            {
+                <p>@Display(change.At) · @change.Actor · @change.Status · @(change.Assigned == "" ? "Unassigned" : change.Assigned)</p>
+                <p class="enquiry-note">@change.Note</p>
+            }
+            @if (item.Booking == null || bookings != null)
+            {
+                <form action="/admin/enquiries/update" method="post">
+                    <AntiforgeryToken />
+                    <input type="hidden" name="id" value="@row.Id" />
+                    <input type="hidden" name="revision" value="@row.Revision" />
+                    <label>Status<select name="stage">
+                        @foreach (var status in Enquiry.Stages.Where(s => item.Booking == null || s == row.Status || (row.Status == "Confirmed" && s is "Completed" or "Cancelled"))) { <option selected="@(row.Status == status)">@status</option> }
+                    </select></label>
+                    <label>Assign to<select name="assigned">
+                        <option value="">Unassigned</option>
+                        @foreach (var person in people) { <option selected="@(person == assigned)">@person</option> }
+                    </select></label>
+                    <label>Internal note or quotation<textarea name="note" maxlength="1500" rows="3"></textarea></label>
+                    <small>Check availability separately. Changing this status does not reserve inventory.</small>
+                    <button>Save follow-up</button>
+                </form>
+            }
+        </details>
+    </section>
+}
+@if (pageNumber > 1) { <a href="/admin/enquiries?stage=@stage&amp;offset=@(pageNumber-1)">Newer</a> }
+@if (rows.Count > 25) { <a href="/admin/enquiries?stage=@stage&amp;offset=@(pageNumber+1)">Older</a> }
+
+@code {
+    [Parameter, EditorRequired] public IEnquiryStore Store { get; set; } = default!;
+    [CascadingParameter] private HttpContext Context { get; set; } = default!;
+    [SupplyParameterFromQuery] public string? Stage { get; set; }
+    [SupplyParameterFromQuery] public string? Offset { get; set; }
+    [SupplyParameterFromQuery] public string? Updated { get; set; }
+    private static string Display(DateTimeOffset time) => time.ToOffset(TimeSpan.FromMinutes(330)).ToString("dd MMM yyyy HH:mm 'IST'");
+}

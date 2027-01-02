@@ -1,0 +1,128 @@
+@if (Result != null)
+{
+    <p role="status" class="notice">@(Result == "saved" ? "Changes saved." : "Could not save. Check the latest record and try again.")</p>
+}
+@if (Section == "staff")
+{
+    <p>Inbox staff can read and follow up on enquiries. Booking staff also manage customers and bookings. Only the owner manages staff and vendors.</p>
+    <details class="enquiry-row">
+        <summary>Add staff account</summary>
+        <form method="post" action="/admin/staff">
+            <AntiforgeryToken />
+            <label>Username<input name="name" required pattern="[a-z0-9][a-z0-9._\-]{2,39}" autocomplete="off" /></label>
+            <small>Use 3–40 lowercase letters, digits, dots, hyphens or underscores. Begin with a letter or digit.</small>
+            <label>Password (12–256 characters)<input type="password" name="password" minlength="12" maxlength="256" autocomplete="new-password" required /></label>
+            <label>Access<select name="level"><option value="inbox">Inbox</option><option value="booking">Booking staff</option></select></label>
+            <button name="action" value="create">Create account</button>
+        </form>
+    </details>
+    <p>@Store.Team!.Owner · Owner</p>
+    @foreach (var member in Store.Team.Members.OrderBy(m => m.Name))
+    {
+        <section class="enquiry-row">
+            <h2>@member.Name · @(member.Booking ? "Booking staff" : "Inbox") · @(member.Active ? "Active" : "Disabled")</h2>
+            <form method="post" action="/admin/staff">
+                <AntiforgeryToken />
+                <input type="hidden" name="name" value="@member.Name" />
+                <input type="hidden" name="revision" value="@member.Version" />
+                <button name="action" value="@(member.Active ? "disable" : "enable")">@(member.Active ? "Disable" : "Enable") account</button>
+                <button name="action" value="@(member.Booking ? "inbox" : "booking")">Switch to @(member.Booking ? "inbox" : "booking staff")</button>
+            </form>
+            <details>
+                <summary>Reset password</summary>
+                <form method="post" action="/admin/staff">
+                    <AntiforgeryToken />
+                    <input type="hidden" name="name" value="@member.Name" />
+                    <input type="hidden" name="revision" value="@member.Version" />
+                    <label>New password<input type="password" name="password" minlength="12" maxlength="256" required autocomplete="new-password" /></label>
+                    <button name="action" value="reset">Reset and sign out</button>
+                </form>
+            </details>
+        </section>
+    }
+}
+else
+{
+    var page = int.TryParse(Offset, out var n) && n is > 0 and <= 1000000 ? n : 1;
+    var customer = Section == "bookings" && long.TryParse(Customer, out var id) ? id : 0;
+    var query = Search?.Trim() ?? "";
+    var rows = Store.Bookings!.Directory(Section, query, page, customer);
+    var path = "/admin/" + Section;
+    var link = $"{path}?search={Uri.EscapeDataString(query)}&customer={customer}&offset=";
+    @if (Section != "bookings")
+    {
+        <details class="enquiry-row">
+            <summary>@(Section == "vendors" ? "Register external vendor" : "Add customer")</summary>
+            <form action="@path" method="post">
+                <AntiforgeryToken />
+                <label>Name<input name="name" minlength="2" maxlength="160" required /></label>
+                <label>Phone including country code<input type="tel" name="phone" maxlength="30" required /></label>
+                @if (Section == "vendors")
+                {
+                    <label>Service<select name="service" required>
+                        <option value="">Select service</option>
+                        @foreach (var service in DemoService.All.Where(s => s.VendorCategory != null))
+                        {
+                            <option value="@service.Key">@service.Title</option>
+                        }
+                    </select></label>
+                    <small>Approval is required before this vendor can receive bookings.</small>
+                }
+                <button name="action" value="create">Save</button>
+            </form>
+        </details>
+    }
+    @if (customer != 0) { <p>Customer #@customer · <a href="@path">All bookings</a></p> }
+    <form method="get" action="@path">
+        <label>Search @Section<input type="search" name="search" value="@query" maxlength="100" /></label>
+        <input type="hidden" name="customer" value="@customer" />
+        <button>Search</button>
+    </form>
+    @if (rows.Count == 0) { <p>No matching records.</p> }
+    @foreach (var row in rows.Take(25))
+    {
+        <section class="enquiry-row">
+            <h2>@row.Name · #@row.Id</h2>
+            <p><a href="tel:@row.Phone">@row.Phone</a> @row.Status</p>
+            @if (Section == "customers")
+            {
+                <a href="/admin/bookings?customer=@row.Id">Booking history (@row.Details)</a>
+                <details>
+                    <summary>Edit contact</summary>
+                    <form method="post" action="@path">
+                        <AntiforgeryToken />
+                        <input type="hidden" name="id" value="@row.Id" />
+                        <input type="hidden" name="revision" value="@row.Revision" />
+                        <label>Name<input name="name" value="@row.Name" maxlength="160" required /></label>
+                        <label>Phone<input type="tel" name="phone" value="@row.Phone" maxlength="30" required /></label>
+                        <button name="action" value="edit">Save contact</button>
+                    </form>
+                </details>
+            }
+            else
+            {
+                <p>@row.Details</p>
+                @if (Section == "vendors" && row.Status is "Pending" or "Approved" or "Paused")
+                {
+                    var action = row.Status == "Pending" ? "Approve" : row.Status == "Approved" ? "Pause" : "Resume";
+                    <form method="post" action="@path">
+                        <AntiforgeryToken />
+                        <input type="hidden" name="id" value="@row.Id" />
+                        <input type="hidden" name="revision" value="@row.Revision" />
+                        <button name="action" value="@action.ToLowerInvariant()">@action vendor</button>
+                    </form>
+                }
+            }
+        </section>
+    }
+    @if (page > 1) { <a href="@(link + (page-1))">Newer</a> }
+    @if (rows.Count > 25) { <a href="@(link + (page+1))">Older</a> }
+}
+@code {
+    [Parameter, EditorRequired] public LiveEnquiries Store { get; set; } = default!;
+    [Parameter, EditorRequired] public string Section { get; set; } = "";
+    [Parameter] public string? Result { get; set; }
+    [SupplyParameterFromQuery] public string? Offset { get; set; }
+    [SupplyParameterFromQuery] public string? Search { get; set; }
+    [SupplyParameterFromQuery] public string? Customer { get; set; }
+}

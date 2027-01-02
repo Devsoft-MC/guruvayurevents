@@ -3,6 +3,7 @@ name: guruvayurevents
 services:
   database:
     image: postgres:18-bookworm
+    restart: unless-stopped
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-guruvayurevents}
       POSTGRES_USER: ${POSTGRES_USER:-guruvayurevents}

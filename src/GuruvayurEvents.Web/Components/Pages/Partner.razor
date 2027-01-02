@@ -1,0 +1,173 @@
+@page "/vendor"
+@inject IServiceProvider Services
+@inject IWebHostEnvironment Environment
+<PageTitle>Vendor portal | Guruvayur Events</PageTitle>
+
+@if (Environment.IsDevelopment() && Services.GetService<DemoStore>() is { } store)
+{
+    var dashboard = store.Dashboard(Context.User);
+    <div class="storefront partner">
+        <p class="eyebrow">Guruvayur Events · Vendor portal</p>
+        @if (Result != null)
+        {
+            <p role="status" class="notice @(Result == "saved" ? "" : "problem")">@Message</p>
+        }
+        @if (dashboard == null)
+        {
+            <h1>Vendor access</h1>
+            <p>Local demo · Use fictional business details and a unique demo password.</p>
+            <div class="partner-grid">
+                <section class="listing">
+                    <h2>Sign in</h2>
+                    <form method="post" action="/vendor/login">
+                        <AntiforgeryToken />
+                        <label>Username<input name="username" required autocomplete="username" maxlength="40" /></label>
+                        <label>Password<input name="password" type="password" autocomplete="current-password" required maxlength="256" /></label>
+                        <button>Sign in to vendor portal</button>
+                    </form>
+                    <p>Already listed? Ask the owner to issue your login or reset your password.</p>
+                </section>
+                <section class="listing">
+                    <h2>Register a business</h2>
+                    <form method="post" action="/vendor/register">
+                        <AntiforgeryToken />
+                        <VendorFields RequireEmail="true" />
+                        <VendorCredentials />
+                        <button>Register for review</button>
+                    </form>
+                    <p>Staff review your business and listing separately. Only approved listings appear to customers.</p>
+                </section>
+            </div>
+        }
+        else
+        {
+            var vendor = dashboard.Business;
+            var offer = vendor.Draft ?? vendor.Published;
+            var rows = dashboard.Bookings;
+            <div class="line">
+                <h1>@vendor.Name</h1>
+                <form method="post" action="/vendor/logout"><AntiforgeryToken /><button>Sign out</button></form>
+            </div>
+            <p>@vendor.Service · @Context.User.Identity?.Name</p>
+            <div class="role-guide">
+                <div><strong>@vendor.Status</strong><small>Business approval</small></div>
+                <div><strong>@(vendor.Listed ? "Live" : "Unpublished")</strong><small>Customer listing</small></div>
+                <div><strong>@rows.Count(r => r.Status == "Pending")</strong><small>Pending requests</small></div>
+                <div><strong>@BookingList.Money(rows.Where(r => r.Paid).Sum(r => r.Total))</strong><small>Recorded payments</small></div>
+            </div>
+            <nav class="catalogue-links">
+                <a href="#listing">Listing &amp; prices</a><a href="#contact">Contact details</a>
+                @if (vendor.Listed) { <a href="#dates">Availability</a><a href="#requests">Bookings</a> }
+            </nav>
+            <section class="listing" id="listing">
+                <h2>Listing &amp; prices</h2>
+                @if (vendor.Feedback.Length > 0) { <p class="notice problem">Changes requested · @vendor.Feedback</p> }
+                else if (vendor.Draft != null) { <p class="notice">Submitted for review. Any current listing stays live until approved.</p> }
+                @if (vendor.Published is { } live)
+                {
+                    <details><summary>Published listing</summary><OfferSummary Offer="live" Service="@vendor.Service" /></details>
+                }
+                <p>Enter prices in whole rupees. Existing requests keep their original totals.</p>
+                @if (vendor.Service == "Photography") { <p>Base package prices exclude extra hours. The demo catalogue sets hourly charges.</p> }
+                @if (vendor.Service == "Bridal makeup") { <p>Base prices exclude optional add-ons.</p> }
+                <ListingCover Offer="offer" />
+                <form method="post" action="/vendor/listing" enctype="multipart/form-data">
+                    <AntiforgeryToken />
+                    <label>Cover photo (optional JPEG, up to 512 KB)<input name="cover" type="file" accept="image/jpeg" /></label>
+                    @if (offer?.Cover != null)
+                    {
+                        <label><input type="checkbox" name="removeCover" value="yes" /> Remove photo</label>
+                    }
+                    <label class="wide">Public description<input name="description" maxlength="300" required value="@offer?.Description" placeholder="Tell customers about your service" /></label>
+                    @if (vendor.Service == "Accommodation")
+                    {
+                        <label>Room type<input name="type" maxlength="60" required value="@offer?.RoomType" /></label>
+                        <label>Rooms available<input name="quantity" type="number" min="1" max="1000" required value="@offer?.Quantity" /></label>
+                    }
+                    @foreach (var field in VendorOffer.Fields(vendor.Service))
+                    {
+                        <label>@field.Value (₹)<input name="@("price-" + field.Key)" type="number" min="1" max="@(vendor.Service == "Catering" ? 20000 : 1000000)" required value="@offer?.Prices.GetValueOrDefault(field.Key)" /></label>
+                    }
+                    <button>Submit listing for review</button>
+                </form>
+            </section>
+            <details class="listing" id="contact">
+                <summary>Contact details</summary>
+                <form method="post" action="/vendor/profile">
+                    <AntiforgeryToken />
+                    <label>Contact person<input name="contact" maxlength="80" value="@vendor.Contact" /></label>
+                    <label>Phone<input name="phone" type="tel" maxlength="25" value="@vendor.Phone" /></label>
+                    <label>Email<input name="email" type="email" required maxlength="150" value="@vendor.Email" /></label>
+                    <button>Update contact details</button>
+                </form>
+            </details>
+            @if (vendor.Listed)
+            {
+                <section class="listing" id="dates">
+                    <h2>Availability</h2>
+                    <p>Close a full day for all your services or rooms. Dates with confirmed bookings stay open.</p>
+                    <form method="post" action="/vendor/close">
+                        <AntiforgeryToken />
+                        <label>Closed date (IST)<input name="day" type="date" min="@DemoData.Today.ToString("yyyy-MM-dd")" required /></label>
+                        <button>Close date</button>
+                    </form>
+                    @foreach (var date in vendor.ClosedDates.Where(d => d >= DemoData.Today))
+                    {
+                        <form method="post" action="/vendor/open">
+                            <AntiforgeryToken />
+                            <input type="hidden" name="day" value="@date.ToString("yyyy-MM-dd")" />
+                            <span>@date.ToString("dd MMM yyyy")</span><button>Reopen date</button>
+                        </form>
+                    }
+                    @foreach (var room in dashboard.Rooms)
+                    {
+                        <p>@room.Property · @room.Type · @room.Quantity rooms · @BookingList.Money(room.Rate) per night</p>
+                    }
+                </section>
+                <section class="listing" id="requests">
+                    <h2>Bookings and payments</h2>
+                    @if (rows.Length == 0) { <p>No bookings assigned yet.</p> }
+                    @foreach (var row in rows.OrderBy(r => r.Status != "Pending"))
+                    {
+                        <div class="line">
+                            <div>
+                                <strong>@row.Reference · @row.Customer · @row.Day.ToString("dd MMM yyyy")</strong>
+                                <p>@row.Details</p>
+                                @if (row.IsStay) { <small>@row.Adults adults · @row.Children children</small> }
+                                <p>@row.Status · @(row.Total == 0 ? "Quote requested" : BookingList.Money(row.Total)) · @(row.Paid ? "Paid" : "No payment recorded")</p>
+                            </div>
+                            @if (row.Quote == "Accepted") { <span>Customer accepted the quote</span> }
+                            @if (row.ReviewPending) { <span>Staff reviewing cancellation</span> }
+                            else if (row.Status == "Pending" && row.Quote == "Offered") { <span>Awaiting customer decision</span> }
+                            else if (row.Status == "Pending")
+                            {
+                                <form method="post" action="/vendor/accept">
+                                    <AntiforgeryToken />
+                                    <input name="reference" type="hidden" value="@row.Reference" />
+                                    @if (row.Total == 0) { <label>Quote (₹)<input name="rate" type="number" min="1" max="10000000" required /></label> }
+                                    <button>@(row.Quote == "Needed" ? "Offer quote" : row.Total == 0 ? "Quote and confirm" : "Accept booking")</button>
+                                    <button formaction="/vendor/decline" formnovalidate class="cancel">Decline</button>
+                                </form>
+                            }
+                        </div>
+                    }
+                </section>
+            }
+        }
+    </div>
+}
+
+@code {
+    [CascadingParameter] private HttpContext Context { get; set; } = default!;
+    [SupplyParameterFromQuery] public string? Result { get; set; }
+    private string Message => Result switch
+    {
+        "saved" => "Saved locally.",
+        "login" => "Login unavailable. Check your credentials or contact the owner.",
+        "duplicate" => "Business or username already registered.",
+        "cover" => "Choose a JPEG cover photo of up to 512 KB.",
+        "occupied" => "A confirmed booking uses this date.",
+        "invalid" => "Check the form fields, prices and booking status.",
+        _ => "Availability changed. Check the calendar and booking status."
+    };
+}

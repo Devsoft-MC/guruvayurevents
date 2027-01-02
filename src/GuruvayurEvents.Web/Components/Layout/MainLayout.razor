@@ -1,25 +1,57 @@
 @inherits LayoutComponentBase
 
 @inject IWebHostEnvironment Environment
+@inject IServiceProvider Services
 @if (Environment.IsStaging())
 {
     <aside style="background:#681c32;color:white;padding:.5rem;text-align:center;font-size:.9rem">Client preview · Sample listings and simulated bookings only. Use fictional details.</aside>
 }
-<header class="site-header">
-    <a class="brand-lockup" href="/" aria-label="Guruvayur Events by Ambadi Flowermart">
-        <span class="brand-name">Guruvayur Events</span>
-        <span class="brand-venture">by <strong>Ambadi Flowermart</strong></span>
+@{ var v = new Visit(Context!); var customerSite = Services.GetService<IEnquiryStore>() is LiveEnquiries; }
+<header class="site-header @(customerSite ? "visitor-nav" : "")">
+    <a class="brand-lockup" href="@v.Url("/")" aria-label="Guruvayur Events by Ambadi Flowermart">
+        <img class="brand-logo" src="/ambadi-logo.jpg" width="660" height="432" alt="Ambadi Flowers" />
+        <span>
+            <span class="brand-name">Guruvayur Events</span>
+            <span class="brand-venture">by <strong>Ambadi Flowermart</strong></span>
+        </span>
     </a>
     <nav class="header-actions" aria-label="Primary">
-        <a href="/services/stays">Stays</a>
-        <a href="/services/halls">Wedding Halls</a>
-        <a href="/#our-services">Services</a>
+        @if (customerSite)
+        {
+            <a href="@v.Url("/")#our-services">@v.Text("Services", "സേവനങ്ങൾ")</a>
+            <a href="@v.Url("/plan")">@v.Text("Plan a wedding", "വിവാഹം ആസൂത്രണം ചെയ്യാം")</a>
+        }
+        else
+        {
+            <a href="/services/stays">Stays</a>
+            <a href="/services/halls">Wedding Halls</a>
+            <a href="/#our-services">Services</a>
+        }
         @if (Context?.Basket() is { } basket)
         {
             <a class="basket-link" href="/booking">Basket (@basket.Items.Length)</a>
         }
-        <a class="sign-in" href="/staff-access">Sign in</a>
+        @if (Environment.IsDevelopment() && Services.GetService<DemoStore>() != null)
+        {
+            <a class="sign-in" href="/account" data-enhance-nav="false">My bookings</a>
+        }
+        else if (customerSite)
+        {
+            <a href="@v.Url("/about")">@v.Text("About", "ഞങ്ങളെക്കുറിച്ച്")</a>
+            <a href="@v.Url("/contact")">@v.Text("Contact", "ബന്ധപ്പെടുക")</a>
+            <a class="language" href="@v.SwitchUrl()" lang="@v.Text("ml","en")" data-enhance-nav="false">@v.Text("മലയാളം", "English")</a>
+            <a class="sign-in" href="@v.Url("/enquire")">@v.Text("Enquire", "അന്വേഷിക്കുക")</a>
+        }
+        else { <a class="sign-in" href="/staff-access">Sign in</a> }
     </nav>
+    @if (customerSite)
+    {
+        <nav class="visitor-links" aria-label="Mobile">
+            <a href="@v.Url("/")#our-services">@v.Text("Services", "സേവനങ്ങൾ")</a>
+            <a href="@v.Url("/plan")">@v.Text("Wedding planner", "വിവാഹ പദ്ധതി")</a>
+            <a href="@v.Url("/contact")">@v.Text("Contact", "ബന്ധപ്പെടുക")</a>
+        </nav>
+    }
 </header>
 
 <main>
@@ -28,17 +60,29 @@
 
 <footer class="site-footer">
     <div class="footer-brand">
+        <img class="brand-logo" src="/ambadi-logo.jpg" width="660" height="432" alt="Ambadi Flowers" />
         <strong>Guruvayur Events</strong>
         <span>by Ambadi Flowermart</span>
         <small>West Nada, Guruvayoor, Kerala</small>
     </div>
     <nav class="footer-links" aria-label="Footer">
-        <a href="/services/stays">Stays</a>
-        <a href="/services/halls">Wedding Halls</a>
-        <a href="/services/flowers">Flowers &amp; Decorations</a>
-        <a href="/services/tours">Tours &amp; Transport</a>
+        @foreach (var service in DemoService.All.Take(customerSite ? 7 : 4))
+        {
+            <a href="@v.Url("/services/" + service.Key)">@v.Title(service)</a>
+        }
+        @if (Environment.IsDevelopment() && Services.GetService<DemoStore>() != null)
+        {
+            <a href="/staff-access" data-enhance-nav="false">Staff sign-in</a>
+            <a href="/vendor" data-enhance-nav="false">Vendor portal</a>
+        }
     </nav>
     <div class="footer-contact">
+        @if (customerSite)
+        {
+            <a href="@v.Url("/about")">@v.Text("About us", "ഞങ്ങളെക്കുറിച്ച്")</a>
+            <a href="@v.Url("/contact")">@v.Text("Contact & directions", "ബന്ധപ്പെടുക")</a>
+            <a href="/staff-access" data-enhance-nav="false">Staff sign-in</a>
+        }
         <span><strong>Ambadi Flowermart</strong></span>
         <a href="tel:+918157949456">81579 49456</a>
         <a href="https://wa.me/918157949456" target="_blank" rel="noopener">WhatsApp: 81579 49456</a>

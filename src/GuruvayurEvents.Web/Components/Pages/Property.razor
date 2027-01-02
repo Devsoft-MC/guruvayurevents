@@ -14,7 +14,7 @@
     var children = Children ?? 0;
 }
 @if (anchor == null || store == null || data == null || Context.Basket() is not { } basket
-    || !data.Vendors.Any(v => v.Id == anchor.VendorId && v.Approved && store.IsExternal(v) && v.Service == "Accommodation"))
+    || !data.Vendors.Any(v => v.Id == anchor.VendorId && v.Listed && store.IsExternal(v) && v.Service == "Accommodation"))
 {
     <h1>Property unavailable</h1>
     <a href="/services/stays">Browse stays</a>
@@ -34,6 +34,8 @@ else
         <div class="catalogue-links"><a href="@($"/services/stays?arrival={Iso(start)}&departure={Iso(end)}")">← All stays</a>
             <a href="@($"/services/stays/{RoomId}{Context.Request.QueryString}#rooms")">Choose a room ↓</a></div>
         <h1>@anchor.Property</h1>
+        <ListingCover Offer="data.Vendors.First(v => v.Id == anchor.VendorId).Published" Alt="@anchor.Property" />
+        <p>@data.Vendors.First(v => v.Id == anchor.VendorId).Published?.Description</p>
         <p>Guruvayur, Kerala · @distance from Guruvayur Temple (sample distance) ·
             <a href="https://www.google.com/maps/search/?api=1&amp;query=Guruvayur+Temple+Kerala" target="_blank" rel="noopener">View temple area ↗</a>
         </p>

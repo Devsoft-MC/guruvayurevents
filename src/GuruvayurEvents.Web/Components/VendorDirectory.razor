@@ -1,3 +1,4 @@
+@inject IWebHostEnvironment Environment
 @{
     var visible = Vendors.Where(v => (string.IsNullOrEmpty(Category) || Category == v.Service)
         && (string.IsNullOrEmpty(Status) || Status == v.Status)
@@ -44,15 +45,65 @@
         var bookings = Rows.Where(r => r.VendorId == v.Id).ToArray();
         <article>
             <div class="line">
-                <div><strong>@v.Name</strong><small>@v.Service · @bookings.Count(r => r.Status == "Confirmed") confirmed bookings</small></div>
+                <div><strong>@v.Name</strong><small>@v.Service · @bookings.Count(r => r.Status == "Confirmed") @(Relational ? "confirmed in working copy" : "confirmed bookings")</small></div>
                 <span class="badge @v.Status">@v.Status</span>
-                @if (v.Paused) { <DemoAction Operation="resume" Id="v.Id" Text="Resume" /> }
-                else if (!v.Approved) { <DemoAction Operation="approve" Id="v.Id" Text="Approve" /> }
+                @if (v.Paused) { <DemoAction Operation="resume" Id="v.Id" Revision="@v.Revision" Text="Resume" /> }
+                else if (!v.Approved) { <DemoAction Operation="approve" Id="v.Id" Revision="@v.Revision" Text="Approve" /> }
             </div>
+            @if (Environment.IsDevelopment() && !Relational)
+            {
+                @if (v.Draft is { } draft)
+                {
+                    <section>
+                        <h3>Listing review</h3>
+                        <OfferSummary Offer="draft" Service="@v.Service" />
+                        @if (v.Feedback.Length > 0) { <p>Awaiting changes · @v.Feedback</p> }
+                        else
+                        {
+                            @if (v.Approved)
+                            {
+                                <form action="/admin/action/listing-approve" method="post">
+                                    <AntiforgeryToken />
+                                    <input type="hidden" name="id" value="@v.Id" />
+                                    <input type="hidden" name="version" value="@draft.Version" />
+                                    <button>Approve listing</button>
+                                </form>
+                            }
+                            else { <p>Approve or resume the business before publishing.</p> }
+                            <form action="/admin/action/listing-return" method="post">
+                                <AntiforgeryToken />
+                                <input type="hidden" name="id" value="@v.Id" />
+                                <input type="hidden" name="version" value="@draft.Version" />
+                                <label>Feedback for vendor<input name="reason" maxlength="200" required /></label>
+                                <button>Request changes</button>
+                            </form>
+                        }
+                    </section>
+                }
+                else if (v.NeedsListing && v.Published == null) { <p>Waiting for a listing submission.</p> }
+                @if (v.Published is { } live)
+                {
+                    <details><summary>Approved listing</summary><OfferSummary Offer="live" Service="@v.Service" /></details>
+                }
+                @if (Context.User.IsInRole(StaffAccessRules.Owner))
+                {
+                    <details>
+                        <summary>Issue or replace vendor login</summary>
+                        <p>Replacing a login signs out the current vendor account. Use a unique demo password.</p>
+                        <form action="/admin/action/vendor-login" method="post">
+                            <AntiforgeryToken />
+                            <input type="hidden" name="id" value="@v.Id" />
+                            <VendorCredentials />
+                            <button>Issue vendor login</button>
+                        </form>
+                    </details>
+                }
+            }
             <details>
                 <summary>Profile &amp; history</summary>
                 <form action="/admin/action/profile" method="post">
                     <AntiforgeryToken />
+                    <input type="hidden" name="revision" value="@v.Revision" />
                     <VendorFields Record="v" />
                     <button>Save profile</button>
                 </form>
@@ -62,9 +113,18 @@
                     <form method="post" action="/admin/action/pause">
                         <AntiforgeryToken />
                         <input type="hidden" name="id" value="@v.Id" />
+                        <input type="hidden" name="revision" value="@v.Revision" />
                         <label>Reason for pause<input name="reason" maxlength="200" required /></label>
                         <button class="cancel">Pause vendor</button>
                     </form>
+                }
+                @if (Relational)
+                {
+                    <h3>PostgreSQL booking assignments (@v.Assignments.Length)</h3>
+                    @foreach (var booking in v.Assignments)
+                    {
+                        <small>@booking.Reference · @booking.Status</small>
+                    }
                 }
                 <h3>Activity</h3>
                 @if (v.History.Length == 0) { <p>No changes recorded yet.</p> }
@@ -78,6 +138,8 @@
     @if (visible.Length == 0) { <p>No matching vendors. Try another filter.</p> }
 </section>
 @code {
+    [Parameter] public bool Relational { get; set; }
+    [CascadingParameter] private HttpContext Context { get; set; } = default!;
     [Parameter, EditorRequired] public Vendor[] Vendors { get; set; } = [];
     [Parameter, EditorRequired] public BookingRow[] Rows { get; set; } = [];
     [SupplyParameterFromQuery] public string? Category { get; set; }

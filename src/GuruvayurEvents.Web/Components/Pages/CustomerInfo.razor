@@ -1,0 +1,48 @@
+@page "/about"
+@page "/contact"
+@{
+    var v = new Visit(Context);
+    var contact = Context.Request.Path.StartsWithSegments("/contact");
+    var title = contact ? v.Text("Contact us","ബന്ധപ്പെടുക") : v.Text("About us","ഞങ്ങളെക്കുറിച്ച്");
+    var description = contact ? v.Text("Call or message Ambadi Flowermart in West Nada, Guruvayur for wedding and travel enquiries.","വിവാഹം, യാത്ര എന്നിവയ്ക്കായി ഗുരുവായൂർ പടിഞ്ഞാറേ നടയിലെ അമ്പാടി ഫ്ലവർമാർട്ടുമായി ബന്ധപ്പെടൂ.") :
+        v.Text("Guruvayur Events is a service from Ambadi Flowermart in West Nada, Guruvayur. We help families coordinate weddings and visits, from flowers for the ceremony to the journey home.","ഗുരുവായൂർ പടിഞ്ഞാറേ നടയിലെ അമ്പാടി ഫ്ലവർമാർട്ടിന്റെ സംരംഭമാണ് ഗുരുവായൂർ ഇവന്റ്സ്. വിവാഹമാലകൾ മുതൽ മടക്കയാത്ര വരെയുള്ള ഒരുക്കങ്ങൾക്ക് ഞങ്ങൾ സഹായിക്കുന്നു.");
+}
+<PageTitle>@title | Guruvayur Events</PageTitle>
+<VisitorMetadata Path="@(contact ? "/contact" : "/about")" Description="@description" />
+<div class="storefront visitor">
+    <section class="guide-intro">
+        <div>
+            <p class="eyebrow">@v.Text("West Nada · Guruvayur","പടിഞ്ഞാറേ നട · ഗുരുവായൂർ")</p>
+            <h1>@title</h1>
+            <p>@description</p>
+            @if (contact)
+            {
+                <p><a href="tel:+918157949456">+91 81579 49456</a> · @v.Text("Include your enquiry reference if you have one.","റഫറൻസ് നമ്പർ ഉണ്ടെങ്കിൽ അറിയിക്കൂ.")</p>
+                <a class="hero-action" href="https://wa.me/918157949456" target="_blank" rel="noopener">@v.Text("Chat on WhatsApp","വാട്സ്ആപ്പിൽ സംസാരിക്കാം") ↗</a>
+                <a class="guide-chat" href="@v.Url("/enquire")">@v.Text("Send an enquiry","അന്വേഷണം അയയ്ക്കുക")</a>
+            }
+            else
+            {
+                <a class="hero-action" href="@v.Url("/")#our-services">@v.Text("Explore our services","സേവനങ്ങൾ കാണുക") →</a>
+            }
+        </div>
+        <img src="/demo/flowers-1.jpg" alt="" />
+    </section>
+    <section class="visit-faq">
+        @if (contact)
+        {
+            <h2>@v.Text("Find Ambadi Flowermart","അമ്പാടി ഫ്ലവർമാർട്ട്")</h2>
+            <p>@v.Text("West Nada, Guruvayoor, Kerala, India","പടിഞ്ഞാറേ നട, ഗുരുവായൂർ, കേരളം")</p>
+            <a href="https://www.google.com/maps/search/?api=1&amp;query=Ambadi+Flowermart+West+Nada+Guruvayur+Kerala" target="_blank" rel="noopener">@v.Text("Search Google Maps","ഗൂഗിൾ മാപ്പിൽ തിരയുക") ↗</a>
+        }
+        else
+        {
+            <h2>@v.Text("One team for your enquiry","എല്ലാ ആവശ്യങ്ങൾക്കും ഒറ്റ അന്വേഷണം")</h2>
+            <p>@v.Text("Ambadi Flowermart handles flowers and decorations. Vinayaka Tours handles transport. We check with local providers for accommodation, halls, bridal makeup, photography and catering.","പൂക്കളും അലങ്കാരവും അമ്പാടി ഫ്ലവർമാർട്ടും യാത്രകൾ വിനായക ടൂർസും കൈകാര്യം ചെയ്യുന്നു. താമസം, മണ്ഡപം, മേക്കപ്പ്, ഫോട്ടോഗ്രഫി, ഭക്ഷണം എന്നിവയ്ക്ക് പ്രാദേശിക സേവനദാതാക്കളുമായി ബന്ധപ്പെടുന്നു.")</p>
+            <a href="@v.Url("/contact")">@v.Text("Get in touch","ബന്ധപ്പെടുക") →</a>
+        }
+    </section>
+</div>
+@code {
+    [CascadingParameter] private HttpContext Context { get; set; } = default!;
+}

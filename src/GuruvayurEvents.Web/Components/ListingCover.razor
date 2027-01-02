@@ -1,0 +1,8 @@
+@if (Offer?.Cover is { Length: > 0 } image)
+{
+    <img class="listing-cover" loading="lazy" src="@("data:image/jpeg;base64," + Convert.ToBase64String(image))" alt="@Alt" />
+}
+@code {
+    [Parameter] public VendorOffer? Offer { get; set; }
+    [Parameter] public string Alt { get; set; } = "Listing cover";
+}

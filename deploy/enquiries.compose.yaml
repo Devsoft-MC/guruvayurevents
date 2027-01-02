@@ -1,0 +1,26 @@
+name: guruvayurevents-enquiries
+services:
+  web:
+    image: guruvayurevents-enquiries:${RELEASE:?Missing release}
+    env_file: ./staff.env
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ASPNETCORE_HTTP_PORTS: 8080
+      Enquiries__Enabled: "true"
+      Enquiries__Bookings: "true"
+      Enquiries__Owner: admin
+      Enquiries__BookingStaff__0: admin
+      Enquiries__TeamDirectory: /team
+    volumes:
+      - ./team:/team
+    ports:
+      - "127.0.0.1:4120:8080"
+    networks: [edge, data]
+    restart: unless-stopped
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+networks:
+  edge:
+  data:
+    external: true
+    name: guruvayurevents_data

@@ -5,34 +5,72 @@
 @inject IServiceProvider Services
 
 <PageTitle>@Title | Guruvayur Events</PageTitle>
-@if (Context?.User.Identity?.AuthenticationType == "LocalDemo" && Services.GetService<DemoStore>() is { } store)
+@if (Context?.User.Identity?.AuthenticationType == "EnquiryStaff" && Section != null
+    && Services.GetService<IEnquiryStore>() is LiveEnquiries inbox && inbox.CanAccess(Context.User, Section))
+{
+    <h1>@Title</h1>
+    @if (Section == "enquiries") { <EnquiryInbox Store="inbox" /> }
+    else { <LiveDesk Store="inbox" Section="@Section" Result="@Result" /> }
+}
+else if (Context?.User.Identity?.AuthenticationType == "LocalDemo" && Services.GetService<DemoStore>() is { } store
+    && StaffAccessRules.PageAllowed(Context.User.Role(), Section ?? ""))
 {
     var data = store.Read();
     var day = Date ?? DemoData.Today;
-    var rows = data.Bookings().OrderBy(r => r.Day).ToArray();
+    var role = Context.User.Role();
+    var rows = data.Bookings().Where(r => role == StaffAccessRules.Accountant
+        ? r.Status == "Confirmed" : StaffAccessRules.ServiceAllowed(role, r.Key)).OrderBy(r => r.Day).ToArray();
     var external = data.Vendors.Where(store.IsExternal).ToArray();
 
     <p class="eyebrow">Operations · Guruvayur</p>
     <h1>@Title</h1>
     @if (Result is not null)
     {
-        <p role="status" class="notice @(Result == "saved" ? "" : "problem")">@Message</p>
+        <p role="status" class="notice @(Result == "saved" ? "" : "problem")">@(Result == "saved" && store.UsesPostgres ? "Saved to the development database." : Message)</p>
     }
     @switch (Section)
     {
         case null:
-            <ServiceOverview Rows="rows" Vendors="external" Operations="store.Operations" />
-            <details><summary>Reset demo data</summary>
-                <form action="/admin/action/reset" method="post">
+            @if (role == StaffAccessRules.Owner && Context.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value == "local-demo")
+            {
+                <p class="notice"><a href="/admin/staff">Set up your Super Admin login →</a></p>
+            }
+            <ServiceOverview Rows="rows" Vendors="external" Operations="store.Operations" ShowPayments="@(role == StaffAccessRules.Owner)" />
+            @if (role == StaffAccessRules.Owner && !store.UsesPostgres)
+            {
+                <details><summary>Reset demo data</summary>
+                    <form action="/admin/action/reset" method="post">
+                        <AntiforgeryToken />
+                        <label><input type="checkbox" name="reset" value="yes" required /> Replace bookings and vendors with sample records and remove vendor and customer logins</label>
+                        <button>Reset demo</button>
+                    </form>
+                </details>
+            }
+            break;
+        case "enquiries":
+            <EnquiryInbox Store="store" />
+            break;
+        case "customers" when store.UsesPostgres:
+            <CustomerDirectory Store="store" />
+            break;
+        case "staff":
+            <StaffDirectory Store="store" />
+            break;
+        case "account":
+            <section>
+                <h2>@Context.User.Identity.Name · @(role == StaffAccessRules.Owner ? "Super Admin" : role)</h2>
+                <p>@StaffAccessRules.Description(role)</p>
+                <form method="post" action="/admin/staff/change-password">
                     <AntiforgeryToken />
-                    <label><input type="checkbox" name="reset" value="yes" required /> Replace all local changes with sample records</label>
-                    <button>Reset demo</button>
+                    <label>Current password<input type="password" name="current" autocomplete="current-password" required /></label>
+                    <label>New password (12–256 characters)<input type="password" name="password" minlength="12" maxlength="256" autocomplete="new-password" required /></label>
+                    <button>Change password and sign out</button>
                 </form>
-            </details>
+            </section>
             break;
         case "tours":
             <TourShop Staff="true" Operator="@store.Operations.Transportation" />
-            <Fleet Data="data" />
+            @if (StaffAccessRules.CanAct(role, "fleet-add", null)) { <Fleet Data="data" /> }
             <section id="requests">
                 <h2>Trip schedule</h2>
                 <form method="get" action="/admin/tours#requests">
@@ -68,7 +106,7 @@
             <BookingList Rows="flowers" Service="Current" Vendors="external" Operations="store.Operations" />
             break;
         case "vendors":
-            <VendorDirectory Vendors="external" Rows="rows" />
+            <VendorDirectory Vendors="@(store.UsesPostgres ? store.DirectoryVendors(Context.User) : external)" Rows="rows" Relational="store.UsesPostgres" />
             <InHouse Operations="store.Operations" />
             break;
         case "rooms":
@@ -77,7 +115,7 @@
                 <form action="/admin/action/room" method="post">
                     <AntiforgeryToken />
                     <label>Approved vendor<select name="id">
-                        @foreach (var v in external.Where(v => v.Approved && v.Service == "Accommodation"))
+                        @foreach (var v in external.Where(v => v.Listed && v.Service == "Accommodation"))
                         { <option value="@v.Id">@v.Name</option> }
                     </select></label>
                     <label>Property<input name="name" maxlength="80" required /></label>
@@ -117,25 +155,26 @@
                 <label>Booking reference<input name="reference" value="@Reference" placeholder="GE-…" /></label>
                 <label>Service<select name="category">
                     <option value="">All services</option>
-                    @foreach (var item in DemoService.All)
+                    @foreach (var item in DemoService.All.Where(s => payments || StaffAccessRules.ServiceAllowed(role, s.Key)))
                     { <option value="@item.Key" selected="@(Category == item.Key)">@item.Title</option> }
                 </select></label>
                 @if (!payments)
                 {
                     <label>Status<select name="filter">
                         <option value="">All statuses</option>
+                        <option value="cancellation" selected="@(Filter == "cancellation")">Cancellation requested</option>
                         @foreach (var state in new[] { "Pending", "Confirmed", "Cancelled" })
                         { <option selected="@(Filter == state)">@state</option> }
                     </select></label>
                 }
                 <button>Filter</button>
-                <a href="/admin">New request by service →</a>
+                @if (!payments) { <a href="@StaffAccessRules.Home(role)">New request by service →</a> }
             </form>
             var selected = rows.Where(r => (string.IsNullOrWhiteSpace(Reference)
                 || string.Equals(r.Group, Reference.Trim(), StringComparison.OrdinalIgnoreCase)
                 || r.Reference.Equals(Reference.Trim(), StringComparison.OrdinalIgnoreCase))
                 && (string.IsNullOrEmpty(Category) || r.Key == Category)
-                && (payments ? r.Status == "Confirmed" : string.IsNullOrEmpty(Filter) || r.Status == Filter));
+                && (payments ? r.Status == "Confirmed" : string.IsNullOrEmpty(Filter) || r.Status == Filter || Filter == "cancellation" && r.ReviewPending));
             <BookingList Data="data" Rows="selected" Vendors="external" Operations="store.Operations" Payments="payments" />
             break;
         default:
@@ -143,7 +182,29 @@
             {
                 <ServiceCatalogue Staff="true" Service="service" Data="data" Vendors="external" Operations="store.Operations" />
                 <div id="requests">
-                    <BookingList Rows="rows.Where(r => r.Key == service.Key)" Service="service" Vendors="external" Operations="store.Operations" />
+                    @if (service.Key is "makeup" or "photography" or "catering")
+                    {
+                        var (label, field, all, button) = service.Key switch
+                        {
+                            "catering" => ("Caterer", "caterer", "All caterers", "Filter orders"),
+                            "photography" => ("Studio", "studio", "All studios", "Filter shoots"),
+                            _ => ("Artist", "artist", "All artists", "Filter appointments")
+                        };
+                        var schedulePath = $"/admin/{service.Key}#requests";
+                        <form method="get" action="@schedulePath">
+                            <label>Schedule date<input name="date" type="date" value="@Date?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)" /></label>
+                            <label>@label<select name="@field">
+                                <option value="">@all</option>
+                                @foreach (var provider in external.Where(v => v.Service == service.VendorCategory))
+                                {
+                                    <option value="@provider.Id" selected="@(provider.Id == SelectedProvider(service.Key))">@provider.Name</option>
+                                }
+                            </select></label>
+                            <button>@button</button>
+                            <a href="@schedulePath">Show all</a>
+                        </form>
+                    }
+                    <BookingList Rows="Schedule(rows, service.Key)" Service="service" Vendors="external" Operations="store.Operations" />
                 </div>
             }
             break;
@@ -157,16 +218,47 @@
     [SupplyParameterFromQuery] public string? Method { get; set; }
     [SupplyParameterFromQuery] public string? Category { get; set; }
     [SupplyParameterFromQuery] public string? Filter { get; set; }
+    [SupplyParameterFromQuery] public int? Artist { get; set; }
+    [SupplyParameterFromQuery] public int? Studio { get; set; }
+    [SupplyParameterFromQuery] public int? Caterer { get; set; }
+    private int? SelectedProvider(string key) => key switch
+    {
+        "photography" => Studio, "catering" => Caterer, _ => Artist
+    };
+    private IEnumerable<BookingRow> Schedule(BookingRow[] rows, string key)
+    {
+        var requests = rows.Where(r => r.Key == key);
+        if (key is not ("makeup" or "photography" or "catering")) return requests;
+        var provider = SelectedProvider(key);
+        return requests.Where(r => (Date == null || r.Day == Date) && (provider == null || r.VendorId == provider))
+            .OrderBy(r => r.Day).ThenBy(r => r.Catering is { } order
+                ? CateringOrder.StartOf(order.Meal) : r.Makeup?.Start ?? r.Shoot?.Start);
+    }
     private DemoService? Current => DemoService.All.FirstOrDefault(s => s.Key == Section);
     [CascadingParameter] private HttpContext? Context { get; set; }
     private string Title => Section switch
     {
+        "enquiries" => "Enquiries", "customers" => "Customers",
+        "staff" => "Staff & permissions", "account" => "My account",
         null => "All services", "rooms" => "Rooms & rates", "vendors" => "Vendor directory",
         "bookings" => "Bookings", "payments" => "Payments", _ => Current?.Title ?? "Page not found"
     };
     private string Message => Result switch
     {
         "saved" => "Saved locally.", "duplicate" => "That record already exists.",
+        "catering-busy" => "Catering capacity unavailable. Check the meal schedule and guest count.",
+        "contact" => "Check the name, mobile number and optional email address.",
+        "existing" => "Another customer already uses this mobile number or email. Search the directory before adding a record.",
+        "stale" => "This record changed or no longer exists. Review the latest details before saving again.",
+        "inventory" => "Existing stays prevent changing the room type or reducing the quantity.",
+        "unavailable" => "This vendor is closed on the requested date.",
+        "mismatch" => "The passwords do not match.",
+        "staff-password" => "Use a password of 12–256 characters.",
+        "staff-name" => "Choose a different username of 3–40 letters, numbers, dots, underscores or hyphens.",
+        "incorrect" => "The current password is incorrect.",
+        "studio-busy" => "Studio unavailable. Check the coverage schedule for another time.",
+        "makeup-busy" => "Artist unavailable. Check the appointment calendar for another time.",
+        "hall-busy" => "Hall slot unavailable. Check the venue calendar before confirming.",
         "busy" => "Vehicle or driver unavailable. Check the trip schedule and choose available resources.",
         "service-date" => "Choose today or a future date.",
         "dates" => "Choose a future or current arrival and a stay of 1 to 365 nights.",

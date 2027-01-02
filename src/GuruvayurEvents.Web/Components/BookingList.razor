@@ -8,124 +8,190 @@
     @foreach (var row in Rows)
     {
         var provider = row.Service.Operator(Operations) ?? Vendors.FirstOrDefault(v => v.Id == row.VendorId)?.Name;
-        var options = Vendors.Where(v => v.Approved && v.Service == row.Service.VendorCategory && (row.VendorId == null || row.VendorId == v.Id)).ToArray();
+        var options = Vendors.Where(v => v.Listed && v.Service == row.Service.VendorCategory && (row.VendorId == null || row.VendorId == v.Id)).ToArray();
         <div class="line booking" id="item-@row.Reference">
             <div>
-                <a href="@($"/admin/{row.Key}")">@row.Service.Title</a>
+                @if (FinanceOnly) { <span>@row.Service.Title</span> }
+                else { <a href="@($"/admin/{row.Key}")">@row.Service.Title</a> }
                 @if (row.Group != null)
                 {
-                    <a href="@($"/admin/bookings?reference={row.Group}")">Booking @row.Group</a>
+                    <a href="@($"/admin/{(FinanceOnly ? "payments" : "bookings")}?reference={row.Group}")">Booking @row.Group</a>
                 }
                 @if (row.Adults > 0) { <small>@row.Adults adults · @row.Children children · Pay at property</small> }
                 <strong>@row.Reference · @row.Customer</strong>
-                <small>@row.Day.ToString("dd MMM yyyy") · @row.Details</small>
+                <small>@row.Day.ToString("dd MMM yyyy") @(!FinanceOnly ? "· " + row.Details : "")</small>
+                @if ((row.Key == "halls" && row.Reservation == null) || (row.Key == "makeup" && row.Makeup == null)
+                    || (row.Key == "photography" && row.Shoot == null) || (row.Key == "catering" && row.Catering == null))
+                {
+                    <small>Legacy enquiry · Confirmation reserves the full day.</small>
+                }
                 @if (provider != null) { <small>@provider</small> }
             </div>
             <strong>@(row.Total == 0 ? "Quote needed" : Money(row.Total))</strong>
-            @if (!Payments && row.Status == "Confirmed" && row.Trip is { } trip)
+            @if (row.ReviewPending)
             {
-                <span class="badge">@trip.Stage · @trip.Car · @trip.Driver</span>
-                @if (trip.Next() is string next)
+                <strong>Cancellation requested</strong>
+                @if (!Payments)
                 {
-                    <form method="post" action="/admin/action/trip-stage">
-                        <AntiforgeryToken />
-                        <input type="hidden" name="id" value="@row.Id" />
-                        <input type="hidden" name="stage" value="@next" />
-                        <button>@(next == "Completed" ? "Complete trip" : "Start trip")</button>
-                    </form>
+                    <span>@row.Review?.Reason</span>
+                    <DemoAction Operation="@(row.IsStay ? "cancel" : "service-cancel")" Id="row.Id" Text="Approve cancellation" />
+                    <DemoAction Operation="@(row.IsStay ? "keep" : "service-keep")" Id="row.Id" Text="Keep booking" />
                 }
             }
-            @if (!Payments && row.Status == "Confirmed" && row.Flowers is { } flowers)
+            else if (row.Status == "Pending" && row.Quote is "Needed" or "Offered")
             {
-                <span class="badge">@flowers.Stage</span>
-                @if (flowers.NextStage() is string stage)
+                @if (row.Quote == "Needed")
                 {
-                    <form method="post" action="/admin/action/flower-stage">
+                    <form method="post" action="/admin/action/service-quote">
                         <AntiforgeryToken />
                         <input type="hidden" name="id" value="@row.Id" />
-                        <input type="hidden" name="stage" value="@stage" />
-                        <button>Mark @stage.ToLowerInvariant()</button>
+                        <label>Quote (₹)<input type="number" name="rate" min="1" max="10000000" required /></label>
+                        <button>Offer quote</button>
                     </form>
                 }
-            }
-            @if (row.Paid) { <span class="badge">Paid</span> }
-            else if (Payments)
-            {
-                <DemoAction Operation="@(row.IsStay ? "paid" : "service-paid")" Id="row.Id" Text="Record full payment" />
+                else { <span>Awaiting customer decision</span> }
+                <DemoAction Operation="service-cancel" Id="row.Id" Text="Cancel" />
             }
             else
             {
-                <span class="badge @row.Status">@row.Status</span>
-                @if (row.Status == "Pending")
+                @if (row.Quote == "Accepted") { <span>Quote accepted</span> }
+                @if (!Payments && row.Status == "Confirmed" && row.Catering is { } meal)
                 {
-                    @if (row.VendorId != null && options.Length == 0)
+                    <span class="badge">@meal.Stage</span>
+                    @if (meal.Next() is string nextMealStage)
                     {
-                        <a href="/admin/vendors">Review vendor status →</a>
+                        <form method="post" action="/admin/action/catering-stage">
+                            <AntiforgeryToken />
+                            <input type="hidden" name="id" value="@row.Id" />
+                            <input type="hidden" name="stage" value="@nextMealStage" />
+                            <button>@(nextMealStage == "Completed" ? "Complete service" : "Start " + nextMealStage.ToLowerInvariant())</button>
+                        </form>
                     }
-                    else if (row.Trip is { } ride && Data != null)
+                }
+                @if (!Payments && row.Status == "Confirmed" && row.Shoot is { } shoot)
+                {
+                    <span class="badge">@shoot.Stage</span>
+                    @if (shoot.Next() is string step)
                     {
-                        var cars = Data.AvailableFor(ride, ride.Vehicle).ToArray();
-                        var drivers = Data.AvailableFor(ride, "Driver").ToArray();
-                        @if (!ride.Future()) { <small>Departure time has passed.</small> }
-                        else if (cars.Length == 0 || drivers.Length == 0)
+                        <form method="post" action="/admin/action/photo-stage">
+                            <AntiforgeryToken />
+                            <input type="hidden" name="id" value="@row.Id" />
+                            <input type="hidden" name="stage" value="@step" />
+                            <button>@(step == "Editing" ? "Start editing" : "Mark " + step.ToLowerInvariant())</button>
+                        </form>
+                    }
+                }
+                @if (!Payments && row.Status == "Confirmed" && row.Trip is { } trip)
+                {
+                    <span class="badge">@trip.Stage · @trip.Car · @trip.Driver</span>
+                    @if (trip.Next() is string next)
+                    {
+                        <form method="post" action="/admin/action/trip-stage">
+                            <AntiforgeryToken />
+                            <input type="hidden" name="id" value="@row.Id" />
+                            <input type="hidden" name="stage" value="@next" />
+                            <button>@(next == "Completed" ? "Complete trip" : "Start trip")</button>
+                        </form>
+                    }
+                }
+                @if (!Payments && row.Status == "Confirmed" && row.Flowers is { } flowers)
+                {
+                    <span class="badge">@flowers.Stage</span>
+                    @if (flowers.NextStage() is string stage)
+                    {
+                        <form method="post" action="/admin/action/flower-stage">
+                            <AntiforgeryToken />
+                            <input type="hidden" name="id" value="@row.Id" />
+                            <input type="hidden" name="stage" value="@stage" />
+                            <button>Mark @stage.ToLowerInvariant()</button>
+                        </form>
+                    }
+                }
+                @if (row.Paid) { <span class="badge">Paid</span> }
+                else if (Payments)
+                {
+                    <DemoAction Operation="@(row.IsStay ? "paid" : "service-paid")" Id="row.Id" Text="Record full payment" />
+                }
+                else
+                {
+                    <span class="badge @row.Status">@row.Status</span>
+                    @if (row.Status == "Pending")
+                    {
+                        @if (row.VendorId != null && options.Length == 0)
                         {
-                            <a href="/admin/tours#fleet">No available @(cars.Length == 0 ? ride.Vehicle : "driver") · Manage roster →</a>
+                            @if (StaffAccessRules.PageAllowed(Context!.User.Role(), "vendors")) { <a href="/admin/vendors">Review vendor status →</a> }
+                            else { <small>Ask a manager to check availability.</small> }
+                        }
+                        else if (row.Trip is { } ride && Data != null)
+                        {
+                            var cars = Data.AvailableFor(ride, ride.Vehicle).ToArray();
+                            var drivers = Data.AvailableFor(ride, "Driver").ToArray();
+                            @if (!ride.Future()) { <small>Departure time has passed.</small> }
+                            else if (cars.Length == 0 || drivers.Length == 0)
+                            {
+                                @if (StaffAccessRules.CanAct(Context!.User.Role(), "fleet-add", null)) { <a href="/admin/tours#fleet">No available @(cars.Length == 0 ? ride.Vehicle : "driver") · Manage roster →</a> }
+                            else { <small>Ask a manager to check availability.</small> }
+                            }
+                            else
+                            {
+                                <form method="post" action="/admin/action/service-confirm">
+                                    <AntiforgeryToken />
+                                    <input type="hidden" name="id" value="@row.Id" />
+                                    <label>Vehicle<select name="car" required>
+                                        @foreach (var car in cars) { <option>@car.Name</option> }
+                                    </select></label>
+                                    <label>Driver<select name="driver" required>
+                                        @foreach (var driver in drivers) { <option>@driver.Name</option> }
+                                    </select></label>
+                                    @if (row.Total == 0)
+                                    {
+                                        <label>Fare (₹)<input name="rate" type="number" min="1" max="10000000" required /></label>
+                                    }
+                                    <button>Confirm trip</button>
+                                </form>
+                            }
+                        }
+                        else if (row.IsStay || (row.Service.VendorCategory == null && row.Total > 0))
+                        {
+                            <DemoAction Operation="@(row.IsStay ? "confirm" : "service-confirm")" Id="row.Id" Text="Confirm" />
+                        }
+                        else if (options.Length == 0 && row.Service.VendorCategory != null)
+                        {
+                            @if (StaffAccessRules.PageAllowed(Context!.User.Role(), "vendors")) { <a href="/admin/vendors">Add or approve vendor →</a> }
+                            else { <small>Ask a manager to check availability.</small> }
                         }
                         else
                         {
                             <form method="post" action="/admin/action/service-confirm">
                                 <AntiforgeryToken />
                                 <input type="hidden" name="id" value="@row.Id" />
-                                <label>Vehicle<select name="car" required>
-                                    @foreach (var car in cars) { <option>@car.Name</option> }
-                                </select></label>
-                                <label>Driver<select name="driver" required>
-                                    @foreach (var driver in drivers) { <option>@driver.Name</option> }
-                                </select></label>
                                 @if (row.Total == 0)
                                 {
-                                    <label>Fare (₹)<input name="rate" type="number" min="1" max="10000000" required /></label>
+                                    <label>Quote (₹)<input name="rate" type="number" min="1" max="10000000" required /></label>
                                 }
-                                <button>Confirm trip</button>
+                                @if (row.Service.VendorCategory != null)
+                                {
+                                <label>Vendor<select name="vendor" required>
+                                    @foreach (var v in options) { <option value="@v.Id">@v.Name</option> }
+                                </select></label>
+                                }
+                                <button>Confirm</button>
                             </form>
                         }
                     }
-                    else if (row.IsStay || (row.Service.VendorCategory == null && row.Total > 0))
+                    @if (row.Status != "Cancelled" && row.Catering is not { Stage: not "Scheduled" }
+                        && row.Shoot is not { Stage: not "Scheduled" } && row.Trip is not { Stage: not "Scheduled" } && row.Flowers?.Stage is not ("Delivered" or "Collected" or "Completed"))
                     {
-                        <DemoAction Operation="@(row.IsStay ? "confirm" : "service-confirm")" Id="row.Id" Text="Confirm" />
+                        <DemoAction Operation="@(row.IsStay ? "cancel" : "service-cancel")" Id="row.Id" Text="Cancel" />
                     }
-                    else if (options.Length == 0 && row.Service.VendorCategory != null)
-                    {
-                        <a href="/admin/vendors">Add or approve vendor →</a>
-                    }
-                    else
-                    {
-                        <form method="post" action="/admin/action/service-confirm">
-                            <AntiforgeryToken />
-                            <input type="hidden" name="id" value="@row.Id" />
-                            @if (row.Total == 0)
-                            {
-                                <label>Quote (₹)<input name="rate" type="number" min="1" max="10000000" required /></label>
-                            }
-                            @if (row.Service.VendorCategory != null)
-                            {
-                            <label>Vendor<select name="vendor" required>
-                                @foreach (var v in options) { <option value="@v.Id">@v.Name</option> }
-                            </select></label>
-                            }
-                            <button>Confirm</button>
-                        </form>
-                    }
-                }
-                @if (row.Status != "Cancelled" && row.Trip is not { Stage: not "Scheduled" } && row.Flowers?.Stage is not ("Delivered" or "Collected" or "Completed"))
-                {
-                    <DemoAction Operation="@(row.IsStay ? "cancel" : "service-cancel")" Id="row.Id" Text="Cancel" />
                 }
             }
         </div>
     }
 </section>
 @code {
+    [CascadingParameter] private HttpContext? Context { get; set; }
+    private bool FinanceOnly => Context?.User.Role() == StaffAccessRules.Accountant;
     [Parameter] public DemoData? Data { get; set; }
     [Parameter, EditorRequired] public IEnumerable<BookingRow> Rows { get; set; } = [];
     [Parameter, EditorRequired] public Vendor[] Vendors { get; set; } = [];

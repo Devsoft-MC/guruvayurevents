@@ -1,0 +1,76 @@
+@{
+    var selected = long.TryParse(Customer, out var key) && key > 0 ? key : 0;
+    var term = selected == 0 ? Search?.Trim() ?? "" : "";
+    var page = selected == 0 && int.TryParse(PageNumber, out var n) && n is > 0 and < int.MaxValue ? n : 1;
+    var (people, history) = Store.SearchCustomers(Context.User, selected, term, page);
+    var person = selected > 0 ? people.FirstOrDefault() : null;
+}
+<section class="vendor-directory">
+    <form method="get" action="/admin/customers" class="filters">
+        <label>Find a customer<input name="search" type="search" value="@term" maxlength="180" placeholder="Name, mobile or full email" /></label>
+        <button>Search</button>
+        <a href="/admin/customers">All customers</a>
+    </form>
+    @if (selected > 0 && person == null)
+    {
+        <p role="alert">Customer not found.</p>
+    }
+    else
+    {
+        <details open="@(person != null || Customer == "0")">
+            <summary>@(person == null ? "Add customer" : $"Edit {person.Name} · #{person.Id}")</summary>
+            <form method="post" action="/admin/customers/save">
+                <AntiforgeryToken />
+                <input type="hidden" name="id" value="@selected" />
+                <input type="hidden" name="revision" value="@person?.Revision" />
+                <label>Full name<input name="name" value="@person?.Name" maxlength="180" required /></label>
+                <label>Mobile number<input type="tel" name="mobile" value="@person?.Mobile" maxlength="30" required /></label>
+                <label>Email (optional)<input type="email" name="email" value="@person?.Email" maxlength="254" /></label>
+                <button>@(person == null ? "Add customer" : "Save changes")</button>
+            </form>
+            <p class="note">Enter 10 digits for India or include the international code starting with +. No login is created.</p>
+        </details>
+    }
+    @if (person != null)
+    {
+        <h2>Booking history · @history.Count</h2>
+        <p class="note">Shows bookings linked to this customer in PostgreSQL. Separate demo orders are excluded.</p>
+        @if (history.Count == 0) { <p>No bookings linked to this customer.</p> }
+        @foreach (var item in history)
+        {
+            <article class="line">
+                <div><strong>@item.Reference</strong><small>@item.Services · Recorded @item.Created.AddMinutes(330).ToString("dd MMM yyyy") IST</small></div>
+                <span>@item.Status</span>
+                <strong>@item.Currency @item.Amount?.ToString("N2")</strong>
+            </article>
+        }
+    }
+    else if (selected == 0)
+    {
+        <h2>Customer directory</h2>
+        @if (people.Count == 0) { <p>No customers found.</p> }
+        @foreach (var row in people.Take(25))
+        {
+            <article class="line">
+                <div><strong>@row.Name · #@row.Id</strong><small>@(row.Mobile.Length == 0 ? "No mobile number" : row.Mobile) @row.Email</small></div>
+                <span>@row.Bookings @(row.Bookings == 1 ? "booking" : "bookings")</span>
+                <a href="@($"/admin/customers?customer={row.Id}")">Details &amp; history →</a>
+            </article>
+        }
+        <div class="line">
+            @if (page > 1) { <a href="@PageLink(term, page - 1)">← Previous</a> }
+            <span>Page @(page)</span>
+            @if (people.Count > 25) { <a href="@PageLink(term, page + 1)">Next →</a> }
+        </div>
+    }
+</section>
+
+@code {
+    [Parameter, EditorRequired] public DemoStore Store { get; set; } = default!;
+    [CascadingParameter] private HttpContext Context { get; set; } = default!;
+    [SupplyParameterFromQuery] public string? Customer { get; set; }
+    [SupplyParameterFromQuery] public string? Search { get; set; }
+    [SupplyParameterFromQuery(Name = "page")] public string? PageNumber { get; set; }
+    private static string PageLink(string term, int page) =>
+        $"/admin/customers?search={Uri.EscapeDataString(term)}&page={page}";
+}

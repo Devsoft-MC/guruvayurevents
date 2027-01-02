@@ -1,10 +1,174 @@
 {
   "outputDirectory": "deploy/vercel",
   "headers": [
-    { "source": "/(.*)", "headers": [{ "key": "X-Robots-Tag", "value": "noindex, nofollow" }] }
+    {
+      "source": "/(.*)",
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, nofollow"
+        }
+      ]
+    },
+    {
+      "source": "/",
+      "has": [
+        {
+          "type": "host",
+          "value": "www.guruvayurevents.com"
+        }
+      ],
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "index, follow"
+        }
+      ]
+    },
+    {
+      "source": "/about",
+      "has": [
+        {
+          "type": "host",
+          "value": "www.guruvayurevents.com"
+        }
+      ],
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "index, follow"
+        }
+      ]
+    },
+    {
+      "source": "/contact",
+      "has": [
+        {
+          "type": "host",
+          "value": "www.guruvayurevents.com"
+        }
+      ],
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "index, follow"
+        }
+      ]
+    },
+    {
+      "source": "/services/flowers",
+      "has": [
+        {
+          "type": "host",
+          "value": "www.guruvayurevents.com"
+        }
+      ],
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "index, follow"
+        }
+      ]
+    },
+    {
+      "source": "/services/stays",
+      "has": [
+        {
+          "type": "host",
+          "value": "www.guruvayurevents.com"
+        }
+      ],
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "index, follow"
+        }
+      ]
+    },
+    {
+      "source": "/services/tours",
+      "has": [
+        {
+          "type": "host",
+          "value": "www.guruvayurevents.com"
+        }
+      ],
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "index, follow"
+        }
+      ]
+    },
+    {
+      "source": "/services/halls",
+      "has": [
+        {
+          "type": "host",
+          "value": "www.guruvayurevents.com"
+        }
+      ],
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "index, follow"
+        }
+      ]
+    },
+    {
+      "source": "/services/makeup",
+      "has": [
+        {
+          "type": "host",
+          "value": "www.guruvayurevents.com"
+        }
+      ],
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "index, follow"
+        }
+      ]
+    },
+    {
+      "source": "/services/catering",
+      "has": [
+        {
+          "type": "host",
+          "value": "www.guruvayurevents.com"
+        }
+      ],
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "index, follow"
+        }
+      ]
+    },
+    {
+      "source": "/services/photography",
+      "has": [
+        {
+          "type": "host",
+          "value": "www.guruvayurevents.com"
+        }
+      ],
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "index, follow"
+        }
+      ]
+    }
   ],
   "rewrites": [
-    { "source": "/", "destination": "https://origin.guruvayurevents.com/" },
-    { "source": "/:path*", "destination": "https://origin.guruvayurevents.com/:path*" }
+    {
+      "source": "/",
+      "destination": "https://origin.guruvayurevents.com/"
+    },
+    {
+      "source": "/:path*",
+      "destination": "https://origin.guruvayurevents.com/:path*"
+    }
   ]
 }

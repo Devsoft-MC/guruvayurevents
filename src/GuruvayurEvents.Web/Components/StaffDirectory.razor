@@ -1,0 +1,96 @@
+@{
+    var needsOwner = Store.NeedsOwner;
+    var (people, events) = Store.StaffDirectory();
+}
+<div class="staff-directory">
+    @if (needsOwner)
+    {
+        <section>
+            <h2>Set up your Super Admin login</h2>
+            <p>Save your credentials privately. Setup signs you out and disables the owner shortcut. Only one Super Admin can be created.</p>
+            <form method="post" action="/admin/staff/setup-owner">
+                <AntiforgeryToken />
+                <label>Username<input name="username" required minlength="3" maxlength="40" pattern="[A-Za-z0-9._\-]{3,40}" autocomplete="username" /></label>
+                <label>Password (12–256 characters)<input type="password" name="password" required minlength="12" maxlength="256" autocomplete="new-password" /></label>
+                <label>Confirm password<input type="password" name="confirm" required minlength="12" maxlength="256" autocomplete="new-password" /></label>
+                <button>Create Super Admin login</button>
+            </form>
+        </section>
+    }
+    @if (!Store.UsesPostgres || !needsOwner)
+    {
+    <section>
+        <h2>Create a staff login</h2>
+        <p>Only the Super Admin can manage staff access. Use fictional accounts and unique demo passwords.</p>
+        <form method="post" action="/admin/staff/create">
+            <AntiforgeryToken />
+            <label>Username<input name="username" required minlength="3" maxlength="40" pattern="[A-Za-z0-9._\-]{3,40}" autocomplete="off" /></label>
+            <label>Role<select name="role" required>
+                <option value="">Select role</option>
+                @foreach (var role in StaffAccessRules.Roles.Keys) { <option>@role</option> }
+            </select></label>
+            <label>Password (12–256 characters)<input name="password" type="password" minlength="12" maxlength="256" autocomplete="new-password" required /></label>
+            <button>Create account</button>
+        </form>
+        <p class="note">Usernames accept letters, numbers, dots, underscores and hyphens. Staff sign in at <a href="/staff-access">Staff access</a>.</p>
+        <div class="role-guide">
+            @foreach (var role in StaffAccessRules.Roles)
+            {
+                <div><strong>@role.Key</strong><small>@role.Value</small></div>
+            }
+        </div>
+    </section>
+    <section>
+        <h2>Staff accounts (@people.Length)</h2>
+        <p>Changing a role or password, or suspending an account, ends its existing sessions.</p>
+        @if (people.Length == 0) { <p>No staff logins yet.</p> }
+        @foreach (var person in people)
+        {
+            <div class="line">
+                <div><strong>@person.Username</strong><small>@person.Role · @(person.Active ? "Active" : "Suspended")</small></div>
+                <form method="post" action="/admin/staff/role">
+                    <AntiforgeryToken />
+                    <input type="hidden" name="username" value="@person.Username" />
+                    <label>Role<select name="role">
+                        @if (!StaffAccessRules.Roles.ContainsKey(person.Role))
+                        {
+                            <option selected disabled>@person.Role (legacy)</option>
+                        }
+                        @foreach (var role in StaffAccessRules.Roles.Keys) { <option selected="@(role == person.Role)">@role</option> }
+                    </select></label>
+                    <button>Save role</button>
+                </form>
+                <form method="post" action="@(person.Active ? "/admin/staff/suspend" : "/admin/staff/resume")">
+                    <AntiforgeryToken />
+                    <input type="hidden" name="username" value="@person.Username" />
+                    <button class="@(person.Active ? "cancel" : "")">@(person.Active ? "Suspend" : "Reactivate")</button>
+                </form>
+                <details>
+                    <summary>Reset password</summary>
+                    <form method="post" action="/admin/staff/password">
+                        <AntiforgeryToken />
+                        <input type="hidden" name="username" value="@person.Username" />
+                        <label>New password (12–256 characters)<input type="password" name="password" minlength="12" maxlength="256" autocomplete="new-password" required /></label>
+                        <button>Reset password</button>
+                    </form>
+                </details>
+            </div>
+        }
+    </section>
+    <section>
+        <h2>Recent staff activity</h2>
+        <p class="note">Latest 50 events · India time</p>
+        @foreach (var entry in events)
+        {
+            <div class="line">
+                <small>@entry.At.ToOffset(TimeSpan.FromMinutes(330)).ToString("dd MMM yyyy HH:mm")</small>
+                <strong>@entry.Actor</strong><span>@entry.Action</span><span>@entry.Target</span>
+            </div>
+        }
+    </section>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public DemoStore Store { get; set; } = default!;
+}

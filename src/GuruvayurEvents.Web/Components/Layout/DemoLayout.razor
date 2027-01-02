@@ -1,24 +1,66 @@
 @inject IWebHostEnvironment Environment
+@inject IServiceProvider Services
 @inherits LayoutComponentBase
+@{
+    var role = Context.User.Role();
+    var services = DemoService.All.Where(s => StaffAccessRules.ServiceAllowed(role, s.Key)).ToArray();
+}
+@if (Context.User.Identity?.AuthenticationType == "EnquiryStaff")
+{
+    <div class="desk">
+        <aside>
+            <a class="wordmark" href="/">Guruvayur Events</a>
+            <nav aria-label="Administration">
+                <a href="/admin/enquiries">Enquiries</a>
+                @if (Services.GetService<IEnquiryStore>() is LiveEnquiries live)
+                {
+                    @foreach (var tab in new[] { "Bookings", "Customers", "Vendors", "Staff" })
+                    {
+                        var section = tab.ToLowerInvariant();
+                        @if (live.CanAccess(Context.User, section)) { <a href="/admin/@section">@tab</a> }
+                    }
+                }
+            </nav>
+            <form method="post" action="/admin/sign-out"><AntiforgeryToken /><button>Sign out</button></form>
+        </aside>
+        <div class="workspace">
+            <p class="eyebrow">Staff · @Context.User.Identity.Name</p>
+            @Body
+        </div>
+    </div>
+}
+else
+{
 <div class="desk">
     <aside>
-        <a href="/admin" class="wordmark">
-            <svg viewBox="0 0 48 48" width="42" height="42" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
-                <path d="M24 39Q5 22 24 4Q43 22 24 39ZM24 39Q5 37 4 14Q16 15 24 39Q32 15 44 14Q43 37 24 39ZM6 40Q24 47 42 40"/>
-            </svg>
+        <a href="@StaffAccessRules.Home(role)" class="wordmark">
+            <img class="brand-logo" src="/ambadi-logo.jpg" width="660" height="432" alt="Ambadi Flowers" />
             <span>Guruvayur<br/>Events</span>
         </a>
         <nav aria-label="Administration">
-            <NavLink href="/admin" Match="NavLinkMatch.All">Overview</NavLink>
-            <NavLink href="/admin/bookings">Bookings</NavLink>
-            <NavLink href="/admin/payments">Payments</NavLink>
-            <span class="nav-label">Services</span>
-            @foreach (var service in DemoService.All)
+            @if (StaffAccessRules.PageAllowed(role, "")) { <NavLink href="/admin" Match="NavLinkMatch.All">Overview</NavLink> }
+            @if (Services.GetService<DemoStore>()?.UsesPostgres == true && Context.User.HasStaffAccount() && StaffAccessRules.PageAllowed(role, "customers"))
+            {
+                <NavLink href="/admin/customers">Customers</NavLink>
+            }
+            @if (StaffAccessRules.PageAllowed(role, "enquiries")) { <NavLink href="/admin/enquiries">Enquiries</NavLink> }
+            @if (StaffAccessRules.PageAllowed(role, "bookings")) { <NavLink href="/admin/bookings">Bookings</NavLink> }
+            @if (StaffAccessRules.PageAllowed(role, "payments")) { <NavLink href="/admin/payments">Payments</NavLink> }
+            @if (services.Length > 0) { <span class="nav-label">Services</span> }
+            @foreach (var service in services)
             {
                 <NavLink href="@($"/admin/{service.Key}")"><ServiceIcon Service="service" />@service.Title</NavLink>
             }
-            <span class="nav-label">Administration</span>
-            <NavLink href="/admin/vendors">Vendor directory</NavLink>
+            @if (StaffAccessRules.PageAllowed(role, "vendors"))
+            {
+                <span class="nav-label">Administration</span>
+                <NavLink href="/admin/vendors">Vendor directory</NavLink>
+            }
+            @if (Environment.IsDevelopment() && role == StaffAccessRules.Owner)
+            {
+                <NavLink href="/admin/staff">Staff &amp; permissions</NavLink>
+            }
+            @if (StaffAccessRules.PageAllowed(role, "account") && Context.User.HasStaffAccount()) { <NavLink href="/admin/account">My account</NavLink> }
         </nav>
         <a href="/" class="preview">View website ↗</a>
         <form method="post" action="/admin/sign-out">
@@ -27,8 +69,13 @@
         </form>
     </aside>
     <div class="workspace">
-        <div class="topline"><span class="mode">Demo</span><span>@(Environment.IsStaging() ? "admin" : "Demo Admin") <b>@(Environment.IsStaging() ? "A" : "DA")</b></span></div>
+        <div class="topline"><span class="mode">Demo</span><span>@Context.User.Identity?.Name · @(role == StaffAccessRules.Owner ? "Super Admin" : role)</span></div>
         @Body
-        <p class="note">Sample records only · Saved on this computer · No live payments</p>
+        <p class="note">Sample records only · No live payments</p>
     </div>
 </div>
+
+}
+@code {
+    [CascadingParameter] private HttpContext Context { get; set; } = default!;
+}

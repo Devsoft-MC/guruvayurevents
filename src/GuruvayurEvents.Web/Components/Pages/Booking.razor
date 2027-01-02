@@ -1,7 +1,11 @@
 @page "/booking"
+@inject IServiceProvider Services
+@inject IWebHostEnvironment Environment
 <PageTitle>Booking basket | Guruvayur Events</PageTitle>
 @if (Context.Basket() is { } basket)
 {
+    var local = Environment.IsDevelopment() && Services.GetService<DemoStore>() != null;
+    var member = Context.User.IsInRole("Customer");
     var quotes = basket.Items.Count(i => i.Amount == 0);
     <div class="storefront basket">
         <a href="/#our-services">← Browse services</a>
@@ -11,7 +15,22 @@
             <section role="status">
                 <p class="eyebrow">Request received</p>
                 <h2>Booking reference @basket.Receipt</h2>
-                <p>Keep this reference. Staff will review each service separately. No payment has been taken.</p>
+                <p>Keep this reference. Each service is reviewed separately. No payment has been taken.</p>
+                @if (local)
+                {
+                    @if (Services.GetRequiredService<DemoStore>().ReceiptCode(basket) is string code)
+                    {
+                        <p>Private one-time code <strong>@(code)</strong> · Valid for 10 minutes.</p>
+                        <p>Use the code here or enter it with your reference in My bookings. Keep both private.</p>
+                        <form method="post" action="/account/verify">
+                            <AntiforgeryToken />
+                            <input type="hidden" name="reference" value="@basket.Receipt" />
+                            <input type="hidden" name="code" value="@(code)" />
+                            <button>@(member ? "Link booking to my account" : "Use code and view booking")</button>
+                        </form>
+                    }
+                    <a href="/account" data-enhance-nav="false">My bookings →</a>
+                }
             </section>
         }
         else if (Result != null)
@@ -54,12 +73,21 @@
                 {
                     <div class="line"><h2>@(basket.Items.Any(i => i.Key != "stays" && i.Amount > 0) ? "Priced items subtotal (demo)" : "Accommodation subtotal")</h2><strong>@BookingList.Money(basket.Items.Sum(i => i.Amount))</strong></div>
                 }
-                @if (quotes > 0) { <p>Awaiting a quote for @quotes @(quotes == 1 ? "service" : "services"). Staff will provide pricing for these separately.</p> }
-                <p>One reference covers all items. Room availability is checked on submission. All services require staff confirmation.</p>
+                @if (quotes > 0) { <p>Awaiting a quote for @quotes @(quotes == 1 ? "service" : "services"). Pricing will follow separately.</p> }
+                <p>One reference covers all items. We recheck room, hall, makeup artist, studio and catering availability on submission. A provider or staff member confirms each item.</p>
+                @if (local && !member)
+                {
+                    <p>Continue as a guest or <a href="/account" data-enhance-nav="false">sign in to save this booking</a>.</p>
+                }
                 <form method="post" action="/booking/submit">
                     <AntiforgeryToken />
                     <input type="hidden" name="revision" value="@basket.Revision" />
                     <label>Guest name (demo alias)<input name="name" required maxlength="80" /></label>
+                    @if (local && !member)
+                    {
+                        <label>Demo email for replacement codes<input type="email" name="email" maxlength="150" placeholder="guest@example.test" required /></label>
+                    }
+                    @if (member) { <span>Saving to @Context.User.Identity?.Name</span> }
                     <button>Submit booking request</button>
                 </form>
             </section>
@@ -72,17 +100,26 @@ else { <h1>Booking unavailable</h1> }
     [SupplyParameterFromQuery] public string? Result { get; set; }
     private string Message => Result switch
     {
+        "email" => "Enter a valid fictional email address.",
         "added" => "Added to your booking.",
         "removed" => "Item removed.",
         "stale" => "Your basket changed or expired. Review it before continuing.",
         "dates" => "Check the dates and choose a stay of 1–365 nights.",
         "trip" => "Check the pickup, destination, passenger and bag limits, and a future departure time in India.",
         "flowers" => "Check the flower option, quantity and future time in India. Delivery and setup require a location. Enter any budget in whole rupees.",
+        "catering" => "Check your menu, meal, guest count, venue and dietary requests. Describe custom menus and other preferences.",
+        "catering-busy" => "Catering capacity unavailable. Check the combined guest count or choose another meal, date or caterer.",
+        "photography" => "Check your coverage, venue and time. Custom packages require a description of the deliverables.",
+        "studio-busy" => "Studio unavailable or coverage overlaps. Choose a different time or studio.",
+        "makeup" => "Check the package, extras, venue and start time. Custom looks need a description.",
+        "makeup-busy" => "Artist unavailable or appointments overlap. Pick another start time or artist.",
+        "hall" => "Check the venue, guest capacity and time slot.",
+        "hall-busy" => "Hall slot unavailable or overlapping. Review your basket and choose another slot.",
         "capacity" => "Please choose a room that fits your group.",
         "duplicate" => "This item is already in the basket.",
         "unavailable" => "A provider or listing is unavailable. Remove that item and choose another.",
         "sold-out" => "A room is sold out for these dates. Remove it and choose another room.",
-        "rate" => "A room rate changed. Remove the room and add it again to review the new price.",
+        "rate" => "A listing or room rate changed. Remove the item and add it again to review the price.",
         _ => "Please check the request details and try again."
     };
 }

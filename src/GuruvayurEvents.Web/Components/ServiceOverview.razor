@@ -1,14 +1,14 @@
 <div class="metrics">
     <a href="/admin/bookings?filter=Pending"><span>Pending requests</span><strong>@Rows.Count(r => r.Status == "Pending")</strong></a>
     <a href="/admin/bookings?filter=Confirmed"><span>Confirmed bookings</span><strong>@Rows.Count(r => r.Status == "Confirmed")</strong></a>
-    <a href="/admin/payments"><span>Collected</span><strong>@BookingList.Money(Rows.Where(r => r.Paid).Sum(r => r.Total))</strong></a>
+    @if (ShowPayments) { <a href="/admin/payments"><span>Collected</span><strong>@BookingList.Money(Rows.Where(r => r.Paid).Sum(r => r.Total))</strong></a> }
 </div>
 <div class="line"><h2>Services</h2><a href="/admin/bookings">All bookings →</a></div>
 <div class="service-grid">
     @foreach (var service in DemoService.All)
     {
         var group = Rows.Where(r => r.Key == service.Key).ToArray();
-        var providers = Vendors.Count(v => v.Approved && v.Service == service.VendorCategory);
+        var providers = Vendors.Count(v => v.Listed && v.Service == service.VendorCategory);
         <a class="service-card" href="@($"/admin/{service.Key}")">
             <span class="symbol"><ServiceIcon Service="service" /></span>
             <strong>@service.Title</strong>
@@ -31,6 +31,7 @@
     @if (!Upcoming.Any()) { <p>No upcoming requests awaiting review.</p> }
 </section>
 @code {
+    [Parameter] public bool ShowPayments { get; set; }
     [Parameter, EditorRequired] public BookingRow[] Rows { get; set; } = [];
     [Parameter, EditorRequired] public Vendor[] Vendors { get; set; } = [];
     [Parameter, EditorRequired] public InHouseServices Operations { get; set; } = default!;

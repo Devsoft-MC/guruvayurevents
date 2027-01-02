@@ -1,0 +1,160 @@
+@page "/account"
+@inject IServiceProvider Services
+@inject IWebHostEnvironment Environment
+<PageTitle>My bookings | Guruvayur Events</PageTitle>
+
+@if (Environment.IsDevelopment() && Services.GetService<DemoStore>() is { } store)
+{
+    var user = Context.User;
+    var member = user.IsInRole("Customer");
+    var signedIn = user.Identity?.AuthenticationType == "Customer";
+    <div class="storefront partner customer">
+        <p class="eyebrow">Customer portal · Local demo</p>
+        <div class="line">
+            <h1>My bookings</h1>
+            @if (signedIn)
+            {
+                <form action="/account/logout" method="post">
+                    <AntiforgeryToken />
+                    <strong>@user.Identity?.Name</strong><button>Sign out</button>
+                </form>
+            }
+        </div>
+        @if (Result != null)
+        {
+            <p class="notice" role="status">@Message</p>
+        }
+        @if (signedIn)
+        {
+            var history = store.History(user);
+            <nav class="catalogue-links">
+                <a href="/#our-services">Browse services</a>
+                @if (Context.Basket()?.Items.Length > 0) { <a href="/booking">Continue checkout →</a> }
+                <a href="#find">@(member ? "Link a guest booking" : "Find another booking")</a>
+            </nav>
+            @if (history.Length == 0) { <p>No bookings yet. Book while signed in or link a guest reference below.</p> }
+            @foreach (var entry in history)
+            {
+                var reference = entry.Booking.Reference;
+                var active = entry.Items.Where(r => r.Status != "Cancelled").ToArray();
+                <section class="listing">
+                    <div class="line">
+                        <div><small>Requested @entry.Booking.Created.ToOffset(TimeSpan.FromMinutes(330)).ToString("dd MMM yyyy")</small>
+                            <h2>@reference</h2></div>
+                        <div><small>Recorded payments</small><strong>@BookingList.Money(active.Where(r => r.Paid).Sum(r => r.Total))</strong></div>
+                    </div>
+                    @foreach (var row in entry.Items)
+                    {
+                        var stage = row.Flowers?.Stage ?? row.Trip?.Stage ?? row.Shoot?.Stage ?? row.Catering?.Stage;
+                        <article class="customer-item">
+                            <div class="line">
+                                <div><strong>@row.Service.Title · @row.Reference</strong>
+                                    <small>@row.Day.ToString("dd MMM yyyy") · @row.Customer</small></div>
+                                <span class="badge @row.Status">@row.Status</span>
+                            </div>
+                            <p>@row.Details</p>
+                            @if (row.IsStay) { <p>@row.Adults adults · @row.Children children</p> }
+                            @if (row.Status == "Confirmed" && stage != null) { <p>Progress · @stage</p> }
+                            <div class="line">
+                                <strong>@(row.Total == 0 ? "Awaiting quotation" : BookingList.Money(row.Total))</strong>
+                                <span>@(row.Paid ? "Paid" : row.Status == "Cancelled" ? "No payment taken" : row.IsStay ? "Pay at property" : "No payment recorded")</span>
+                            </div>
+                            @if (row.ReviewPending)
+                            {
+                                <p class="notice">Cancellation requested. Your current booking status stays in effect during review.</p>
+                            }
+                            else if (row.Review?.Declined == true && row.Status != "Cancelled")
+                            {
+                                <p>Staff declined the cancellation request. Contact the team if you need help.</p>
+                            }
+                            @if (row.Status == "Pending" && !row.ReviewPending && row.Quote == "Offered")
+                            {
+                                <p>Review this quote. Availability is checked again before confirmation.</p>
+                                <form action="/account/accept" method="post">
+                                    <AntiforgeryToken />
+                                    <input type="hidden" name="reference" value="@reference" />
+                                    <input type="hidden" name="item" value="@row.Reference" />
+                                    <button>Accept quote</button>
+                                    <button class="cancel" formaction="/account/decline">Decline and cancel item</button>
+                                </form>
+                            }
+                            else if (row.Status == "Pending" && row.Quote == "Accepted") { <p>Quote accepted · Awaiting confirmation</p> }
+                            @if (row.CanRequestCancellation)
+                            {
+                                <details>
+                                    <summary>Request cancellation</summary>
+                                    <form method="post" action="/account/cancel">
+                                        <AntiforgeryToken />
+                                        <input type="hidden" name="reference" value="@reference" />
+                                        <input type="hidden" name="item" value="@row.Reference" />
+                                        <label>Reason<input name="reason" required maxlength="200" /></label>
+                                        <button class="cancel">Send request to staff</button>
+                                    </form>
+                                </details>
+                            }
+                        </article>
+                    }
+                </section>
+            }
+        }
+        <div class="partner-grid">
+            <section id="find" class="listing">
+                <h2>@(member ? "Link a guest booking" : "Find my booking")</h2>
+                <p>Use the reference and one-time code from your private checkout receipt. Codes expire after ten minutes.</p>
+                <form method="post" action="/account/verify">
+                    <AntiforgeryToken />
+                    <label>Booking reference<input name="reference" placeholder="GE-…" required maxlength="15" /></label>
+                    <label>One-time code<input name="code" inputmode="numeric" pattern="[0-9]{8}" maxlength="8" autocomplete="one-time-code" required /></label>
+                    <button>@(member ? "Save to my account" : "View booking")</button>
+                </form>
+                <details>
+                    <summary>Request a replacement code</summary>
+                    <p>Use the fictional email from checkout. This demo writes the latest code to the private local file <code>src/GuruvayurEvents.Web/artifacts/guest-inbox.txt</code>. No email is sent.</p>
+                    <form method="post" action="/account/resend">
+                        <AntiforgeryToken />
+                        <label>Booking reference<input name="reference" maxlength="15" required /></label>
+                        <label>Demo email<input name="email" type="email" required maxlength="150" /></label>
+                        <button>Request code</button>
+                    </form>
+                </details>
+            </section>
+            @if (!signedIn)
+            {
+                <section class="listing">
+                    <h2>Customer sign-in</h2>
+                    <p>Use an optional account to keep bookings together. Only use fictional details and a unique demo password.</p>
+                    <form method="post" action="/account/login">
+                        <AntiforgeryToken />
+                        <label>Username<input name="username" maxlength="40" autocomplete="username" required /></label>
+                        <label>Password<input name="password" type="password" maxlength="256" autocomplete="current-password" required /></label>
+                        <button>Sign in</button>
+                    </form>
+                    <details>
+                        <summary>Create a customer account</summary>
+                        <form method="post" action="/account/register">
+                            <AntiforgeryToken />
+                            <label>Username (3–40 characters)<input name="username" minlength="3" maxlength="40" pattern="[A-Za-z0-9._\-]{3,40}" required autocomplete="username" /></label>
+                            <label>Password (12–256 characters)<input name="password" type="password" minlength="12" maxlength="256" required autocomplete="new-password" /></label>
+                            <button>Create account</button>
+                        </form>
+                    </details>
+                </section>
+            }
+        </div>
+    </div>
+}
+
+@code {
+    [CascadingParameter] private HttpContext Context { get; set; } = default!;
+    [SupplyParameterFromQuery] public string? Result { get; set; }
+    private string Message => Result switch
+    {
+        "login" => "Check your credentials or choose another username when registering.",
+        "sent" => "If the details match a guest booking, check the private guest-inbox.txt file for your new code.",
+        "code" => "The reference or code is invalid, expired or already used.",
+        "requested" => "Cancellation requested. Staff will review it.",
+        "accepted" => "Quote accepted. Confirmation is still pending.",
+        "declined" => "Quote declined. This item is cancelled.",
+        _ => "That action is no longer available. Review the latest booking status."
+    };
+}

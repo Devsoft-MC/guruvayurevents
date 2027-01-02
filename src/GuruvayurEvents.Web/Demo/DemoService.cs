@@ -29,12 +29,18 @@ public record DemoService(string Key, string Title, string? VendorCategory, stri
 }
 
 public record ServiceRequest(int Id, string Service, string Customer, DateOnly Day, string Details,
-    int Total, string Status = "Pending", int? VendorId = null, bool Paid = false, string? Group = null, FlowerOrder? Flowers = null, Trip? Trip = null);
+    int Total, string Status = "Pending", int? VendorId = null, bool Paid = false, string? Group = null, FlowerOrder? Flowers = null, Trip? Trip = null, HallReservation? Reservation = null, MakeupAppointment? Makeup = null, PhotoShoot? Shoot = null,
+    CateringOrder? Catering = null, string? Quote = null, Cancellation? Review = null);
 
 public record BookingRow(int Id, string Key, string Customer, DateOnly Day, string Details,
-    long Total, string Status, bool Paid, int? VendorId, string? Group = null, int Adults = 0, int Children = 0, FlowerOrder? Flowers = null, Trip? Trip = null)
+    long Total, string Status, bool Paid, int? VendorId, string? Group = null, int Adults = 0, int Children = 0, FlowerOrder? Flowers = null, Trip? Trip = null, HallReservation? Reservation = null, MakeupAppointment? Makeup = null, PhotoShoot? Shoot = null,
+    CateringOrder? Catering = null, string? Quote = null, Cancellation? Review = null)
 {
     public DemoService Service => DemoService.All.Single(s => s.Key == Key);
+    public bool ReviewPending => Review is { Declined: false } && Status != "Cancelled";
+    public bool CanRequestCancellation => Status is "Pending" or "Confirmed" && Review == null && !Paid &&
+        Day >= DemoData.Today && Catering is not { Stage: not "Scheduled" } && Shoot is not { Stage: not "Scheduled" }
+        && Trip is not { Stage: not "Scheduled" } && Flowers?.Stage is not ("Delivered" or "Collected" or "Completed");
     public bool IsStay => Key == "stays";
     public string Reference => IsStay ? $"GE-{Id:0000}" : $"SR-{Id:0000}";
 }

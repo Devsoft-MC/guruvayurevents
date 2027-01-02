@@ -1,10 +1,12 @@
 <form method="post" action="@($"/admin/action/{Operation}")">
     <AntiforgeryToken />
     <input type="hidden" name="id" value="@Id" />
+    @if (Revision != null) { <input type="hidden" name="revision" value="@Revision" /> }
     <button class="@Operation">@Text</button>
 </form>
 @code {
     [Parameter, EditorRequired] public string Operation { get; set; } = "";
+    [Parameter] public string? Revision { get; set; }
     [Parameter, EditorRequired] public int Id { get; set; }
     [Parameter, EditorRequired] public string Text { get; set; } = "";
 }

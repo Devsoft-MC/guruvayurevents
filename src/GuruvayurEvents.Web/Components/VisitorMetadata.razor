@@ -1,0 +1,22 @@
+@{
+    var english = "https://www.guruvayurevents.com" + Path;
+    var malayalam = english + "?lang=ml";
+    var url = Context.Request.Query["lang"] == "ml" ? malayalam : english;
+}
+<HeadContent>
+    <meta name="description" content="@Description" />
+    <meta property="og:description" content="@Description" />
+    <link rel="canonical" href="@url" />
+    <link rel="alternate" hreflang="en" href="@english" />
+    <link rel="alternate" hreflang="ml" href="@malayalam" />
+    <link rel="alternate" hreflang="x-default" href="@english" />
+    <meta property="og:url" content="@url" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Guruvayur Events" />
+    <meta property="og:image" content="https://www.guruvayurevents.com/ambadi-hero.jpg" />
+</HeadContent>
+@code {
+    [Parameter, EditorRequired] public string Description { get; set; } = "";
+    [Parameter, EditorRequired] public string Path { get; set; } = "/";
+    [CascadingParameter] private HttpContext Context { get; set; } = default!;
+}

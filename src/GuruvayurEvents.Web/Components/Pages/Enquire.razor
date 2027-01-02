@@ -1,0 +1,86 @@
+@page "/enquire"
+@inject IServiceProvider Services
+@{
+    var v = new Visit(Context);
+    var choices = Choice ?? [];
+    var selected = DemoService.All.Where(s => Service?.Contains(s.Key) == true ||
+        Visit.Categories[s.Key].Options.Any(o => choices.Contains(o.Code))).ToArray();
+}
+<PageTitle>@v.Text("Send an enquiry","അന്വേഷണം അയയ്ക്കുക") | Guruvayur Events</PageTitle>
+<HeadContent><meta name="robots" content="noindex,nofollow" /></HeadContent>
+@if (Services.GetService<IEnquiryStore>() == null)
+{
+    Context.Response.StatusCode = 404;
+    <h1>Page unavailable</h1>
+}
+else if (Sent == "true" && Context.Request.Cookies["EnquiryReceipt"] is string receipt)
+{
+    <section class="enquiry-sheet">
+        <p class="eyebrow">@v.Text("Enquiry received","അന്വേഷണം ലഭിച്ചു")</p>
+        <h1>@v.Text("Thank you","നന്ദി")</h1>
+        <p>@v.Text("Keep this reference for follow-up","ഈ റഫറൻസ് നമ്പർ സൂക്ഷിക്കുക") <strong>@receipt</strong></p>
+        <p>@v.Text("Our team will contact you about availability and pricing. No booking has been made.","ലഭ്യതയും നിരക്കും അറിയിക്കാൻ ഞങ്ങൾ ബന്ധപ്പെടും. ബുക്കിങ് സ്ഥിരീകരിച്ചിട്ടില്ല.")</p>
+        @if (Services.GetService<IEnquiryStore>() is LiveEnquiries)
+        {
+            <p><a href="@($"https://wa.me/918157949456?text={Uri.EscapeDataString("Please help me with enquiry " + receipt)}")" target="_blank" rel="noopener">@v.Text("Follow up on WhatsApp","വാട്സ്ആപ്പിൽ അന്വേഷിക്കൂ")</a></p>
+        }
+        <a href="@v.Url("/")">@v.Text("Return home","ഹോം")</a> · <a href="@v.Url("/enquire")">@v.Text("Send another enquiry","വീണ്ടും അന്വേഷിക്കുക")</a>
+    </section>
+}
+else
+{
+    <section class="enquiry-sheet">
+        <p class="eyebrow">Guruvayur Events</p>
+        <h1>@v.Text("Send an enquiry","അന്വേഷണം അയയ്ക്കുക")</h1>
+        <p>@v.Text("Tell us what you need. Our team will call or message you to discuss availability and prices.","നിങ്ങളുടെ ആവശ്യങ്ങൾ അറിയിക്കൂ. ലഭ്യതയും നിരക്കും അറിയിക്കാൻ ഞങ്ങൾ ബന്ധപ്പെടും.")</p>
+        @if (Services.GetService<DemoStore>() != null)
+        {
+            <p class="notice">Demo only · Use fictional contact details.</p>
+        }
+        else
+        {
+            <p>@v.Text("We use these details to follow up on your enquiry. Please leave out payment details and identity documents.","അന്വേഷണത്തിന് മറുപടി നൽകാനാണ് ഈ വിവരങ്ങൾ ഉപയോഗിക്കുന്നത്. പണമിടപാട് വിവരങ്ങളും തിരിച്ചറിയൽ രേഖകളും അയയ്ക്കരുത്.")</p>
+        }
+        <form action="/enquire/submit" method="post">
+            <AntiforgeryToken />
+            @if (v.Malayalam) { <input type="hidden" name="lang" value="ml" /> }
+            <fieldset>
+                <legend>@v.Text("Choose one or more services","ഒന്നോ അതിലധികമോ സേവനങ്ങൾ തിരഞ്ഞെടുക്കുക")</legend>
+                <div class="enquiry-options">
+                    @foreach (var item in DemoService.All)
+                    {
+                        <label><input type="checkbox" name="service" value="@item.Key" checked="@selected.Contains(item)" />@v.Title(item)</label>
+                    }
+                </div>
+            </fieldset>
+            @foreach (var item in DemoService.All)
+            {
+                var options = Visit.Categories[item.Key].Options;
+                <fieldset class="preferences" data-service="@item.Key" hidden="@(!selected.Contains(item))">
+                    <legend>@v.Title(item) · @v.Text("Optional","നിർബന്ധമില്ല")</legend>
+                    @foreach (var option in options)
+                    {
+                        <label><input type="checkbox" name="choice" value="@option.Code" checked="@choices.Contains(option.Code)" />@v.Text(option.English,option.Malayalam)</label>
+                    }
+                </fieldset>
+            }
+            <div class="enquiry-fields">
+                <label>@v.Text("Your name","പേര്")<input name="name" maxlength="100" autocomplete="name" required /></label>
+                <label>@v.Text("Mobile or WhatsApp number","മൊബൈൽ അല്ലെങ്കിൽ വാട്സ്ആപ്പ് നമ്പർ")<input name="phone" type="tel" autocomplete="tel" maxlength="30" minlength="7" required /></label>
+                <label>@v.Text("Preferred dates and times (optional)","തീയതിയും സമയവും (നിർബന്ധമില്ല)")<input name="when" maxlength="120" placeholder="@v.Text("Exact dates or a rough idea","ഏകദേശ തീയതി നൽകാം")" /></label>
+                <label>@v.Text("Guests (optional)","അതിഥികളുടെ എണ്ണം (നിർബന്ധമില്ല)")<input name="guests" type="number" min="1" max="100000" /></label>
+            </div>
+            <label>@v.Text("What would you like us to arrange? (optional)","മറ്റ് ആവശ്യങ്ങൾ (നിർബന്ധമില്ല)")
+                <textarea name="details" maxlength="2000" rows="5" placeholder="@v.Text("Room count, pickup point, menu preferences or other requests","മുറികളുടെ എണ്ണം, യാത്ര തുടങ്ങുന്ന സ്ഥലം, ഭക്ഷണ ഇനങ്ങൾ")"></textarea>
+            </label>
+            <p>@v.Text("Sending this enquiry does not reserve a service. No payment is required.","ഇത് ബുക്കിങ് സ്ഥിരീകരിക്കുന്നില്ല. പണം നൽകേണ്ടതില്ല.")</p>
+            <button>@v.Text("Send enquiry","അയയ്ക്കുക")</button>
+        </form>
+    </section>
+}
+@code {
+    [CascadingParameter] private HttpContext Context { get; set; } = default!;
+    [SupplyParameterFromQuery] public string[]? Service { get; set; }
+    [SupplyParameterFromQuery] public string[]? Choice { get; set; }
+    [SupplyParameterFromQuery] public string? Sent { get; set; }
+}

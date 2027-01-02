@@ -1,0 +1,31 @@
+@page "/plan"
+@{ var v = new Visit(Context); }
+<PageTitle>@v.Text("Wedding planner","വിവാഹ പദ്ധതി") | Guruvayur Events</PageTitle>
+<HeadContent><meta name="robots" content="noindex,follow" /></HeadContent>
+<div class="visitor storefront package">
+    <p class="eyebrow">@v.Text("Guruvayur wedding planner", "ഗുരുവായൂർ വിവാഹ പദ്ധതി")</p>
+    <h1>@v.Text("Build your wedding package", "വിവാഹ പാക്കേജ് ഒരുക്കാം")</h1>
+    <p>@v.Text("Pick the arrangements you need. You can review your choices and add dates and guest numbers before sending your enquiry.", "ആവശ്യമുള്ള സേവനങ്ങൾ തിരഞ്ഞെടുക്കൂ. അടുത്ത ഘട്ടത്തിൽ തീയതിയും അതിഥികളുടെ എണ്ണവും ചേർക്കാം.")</p>
+    <form action="/enquire" method="get" id="package">
+        @if (v.Malayalam) { <input type="hidden" name="lang" value="ml" /> }
+        <div class="package-grid">
+            @foreach (var service in DemoService.All)
+            {
+                <fieldset>
+                    <legend><img src="/demo/@(service.Key)-1.jpg" alt="" />@v.Title(service)</legend>
+                    @foreach (var option in Visit.Categories[service.Key].Options)
+                    {
+                        <label><input type="checkbox" name="choice" value="@option.Code" checked="@Context.Request.Query["choice"].Contains(option.Code)" />@v.Text(option.English,option.Malayalam)</label>
+                    }
+                </fieldset>
+            }
+        </div>
+        <div class="plan-bar">
+            <div><output aria-live="polite">@Visit.Categories.Values.SelectMany(c => c.Options).Count(o => Context.Request.Query["choice"].Contains(o.Code))</output> @v.Text("selected","തിരഞ്ഞെടുത്തു")</div>
+            <button>@v.Text("Review enquiry","പരിശോധിക്കുക") →</button>
+        </div>
+    </form>
+</div>
+@code {
+    [CascadingParameter] private HttpContext Context { get; set; } = default!;
+}

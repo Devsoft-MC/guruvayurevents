@@ -1,8 +1,9 @@
 @page "/"
 @page "/services/{Category}"
 @inject IServiceProvider Services
+@inject IWebHostEnvironment Environment
 
-<PageTitle>@(Selected?.Title ?? "Plan your visit") | Guruvayur Events</PageTitle>
+<PageTitle>@(Selected == null ? new Visit(Context).Text("Plan your visit","യാത്ര ആസൂത്രണം ചെയ്യാം") : new Visit(Context).Title(Selected)) | Guruvayur Events</PageTitle>
 
 @if (Services.GetService<DemoStore>() is { } store)
 {
@@ -12,15 +13,16 @@
             <section class="welcome heritage-hero">
                 <div class="hero-copy">
                     <a class="hero-florist" href="/services/flowers" aria-label="Ambadi Flowermart – Flowers and Decorations">
-                        <svg viewBox="0 0 64 60" aria-hidden="true" fill="currentColor">
-                            <path d="M29 6a26 26 0 0 0-14 44l2-4A22 22 0 0 1 27 10zm9 0a26 26 0 0 1 16 40l-2-5A23 23 0 0 0 40 11z"/>
-                            <path d="M32 1 19 32l4-2 8-18 17 42 11 3H45L33 26l-7 16c-3 8-8 15-16 15 6-4 10-12 12-17-6-2-10 0-12 4 0-12 11-15 24-7l1 3-9-2 6-14z"/>
-                        </svg>
-                        <span>Ambadi <span>flower</span>mart</span>
+                        <img class="brand-logo" src="/ambadi-logo.jpg" width="660" height="432" alt="Ambadi Flowers" />
                     </a>
                     <h1>Plan your <span>Guruvayur visit</span></h1>
                     <p>Find a stay, choose a wedding venue and arrange flowers, transport and more for your celebration.</p>
-                    <a class="hero-action" href="#our-services">Explore Guruvayur <span aria-hidden="true">→</span></a>
+                    <a class="hero-action" href="/enquire">Send an enquiry</a>
+                    <a class="find-booking" href="#our-services">Explore Guruvayur <span aria-hidden="true">→</span></a>
+                    @if (Environment.IsDevelopment())
+                    {
+                        <a class="find-booking" href="/account#find" data-enhance-nav="false">Find my booking</a>
+                    }
                 </div>
             </section>
 
@@ -75,7 +77,7 @@
                 </div>
                 <div class="family-grid">
                     <article>
-                        <span class="family-symbol">A</span>
+                        <img class="family-symbol" src="/favicon.png" alt="" />
                         <h3>Ambadi Flowermart</h3>
                         <p>Flowers &amp; Decorations</p>
                         <a href="/services/flowers">Explore Flowers →</a>
@@ -87,7 +89,7 @@
                         <a href="/services/tours">Explore Tours →</a>
                     </article>
                     <article>
-                        <span class="family-symbol">G</span>
+                        <img class="family-symbol" src="/favicon.png" alt="" />
                         <h3>Guruvayur Events</h3>
                         <p>Booking &amp; Event Services</p>
                         <a href="/services/halls">Explore Services →</a>
@@ -99,6 +101,7 @@
         {
             var data = store.Read();
             <h1>@service.Title</h1>
+            <a class="enquiry-link" href="/enquire?service=@service.Key">Enquire about @service.Title →</a>
             @if (Result != null)
             {
                 <p role="status" class="notice @(Result == "saved" ? "" : "problem")">
@@ -133,6 +136,19 @@
         }
     </div>
 }
+else if (Services.GetService<IEnquiryStore>() != null)
+{
+    @if (Category != null && Selected == null)
+    {
+        Context.Response.StatusCode = 404;
+        <h1>Service not found</h1>
+        <a href="/#our-services">Browse all services</a>
+    }
+    else
+    {
+        <CustomerGuide Service="Selected" />
+    }
+}
 else
 {
     <section class="hero heritage-hero">
@@ -144,6 +160,7 @@ else
     </section>
 }
 @code {
+    [CascadingParameter] private HttpContext Context { get; set; } = default!;
     [Parameter] public string? Category { get; set; }
     [SupplyParameterFromQuery] public string? Result { get; set; }
     private DemoService? Selected => DemoService.All.FirstOrDefault(s => s.Key == Category);

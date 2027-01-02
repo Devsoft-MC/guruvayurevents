@@ -1,0 +1,153 @@
+@using System.Globalization
+@{
+    var first = Arrival ?? DemoData.Today.AddDays(1);
+    var package = MakeupAppointment.Packages.FirstOrDefault(p => p.Key == Package) ?? MakeupAppointment.Packages[0];
+    var extras = MakeupAppointment.AddOns.Where(a => Extra?.Contains(a.Key) == true).ToArray();
+
+    var options = MakeupAppointment.Starts.Select(t => MakeupAppointment.Create(t, package, extras, ""))
+        .Where(a => a.WithinHours()).ToArray();
+    var artists = Vendors.Where(v => v.Listed && v.Service == "Bridal makeup" &&
+        (v.Name + " " + MakeupAppointment.Specialty(v.Id)).Contains(Search?.Trim() ?? "", StringComparison.OrdinalIgnoreCase)).ToArray();
+    var query = $"package={package.Key}&search={Uri.EscapeDataString(Search ?? "")}" + string.Concat(extras.Select(e => "&extra=" + e.Key));
+}
+<div class="catalogue makeup-shop">
+    <div class="catalogue-links">
+        <a href="@(Staff ? "/admin" : "/")">← All services</a>
+        @if (Staff) { @if (StaffAccessRules.PageAllowed(Context.User.Role(), "vendors")) { <a href="/admin/vendors">Manage artists</a> } <a href="#requests">Appointment schedule ↓</a> }
+    </div>
+    <form class="catalogue-search" method="get" action="@(Path + "#artists")">
+        <fieldset>
+            <legend>Choose your look · sample base rates</legend>
+            <div class="look-options">
+                @foreach (var look in MakeupAppointment.Packages)
+                {
+                    <label>
+                        <input type="radio" name="package" value="@look.Key" checked="@(look == package)" />
+                        <strong>@look.Name</strong>
+                        <small>@look.Description</small>
+                        <span>@look.Minutes min · @(look.Price == 0 ? "Request a quote" : BookingList.Money(look.Price))</span>
+                    </label>
+                }
+            </div>
+        </fieldset>
+        <fieldset>
+            <legend>Optional add-ons</legend>
+            <div class="styling-extras">
+                @foreach (var extra in MakeupAppointment.AddOns)
+                {
+                    <label><input type="checkbox" name="extra" value="@extra.Key" checked="@extras.Contains(extra)" />
+                        @extra.Name · +@extra.Minutes min · @BookingList.Money(extra.Price)</label>
+                }
+            </div>
+        </fieldset>
+        <label>Artist or specialty<input type="search" name="search" value="@Search" placeholder="Studio name, HD…" /></label>
+        <label>Appointment date<input type="date" name="arrival" min="@Iso(DemoData.Today)" value="@Iso(first)" required /></label>
+        <button>Check availability</button>
+    </form>
+    <p class="refresh-looks" role="status">Select Check availability to see times and prices for your new choices.</p>
+    <div class="line" id="artists"><strong>@artists.Length matching @(artists.Length == 1 ? "artist" : "artists") · Guruvayur</strong><a href="@Path">Clear filters</a></div>
+    <small>Sample profiles, portfolios and prices. Times are in IST. Staff confirmation reserves the appointment.</small>
+    @if (first < DemoData.Today || first.DayNumber > DateOnly.MaxValue.DayNumber - 6)
+    {
+        <p role="alert">Choose a current or future week.</p>
+    }
+    else if (artists.Length == 0)
+    {
+        <p>No matching artists. Try a different specialty or clear the filters.</p>
+    }
+    else
+    {
+        @foreach (var artist in artists)
+        {
+            var id = artist.Id;
+            var price = MakeupAppointment.Price(package, extras, artist);
+            var free = options.Where(a => Data.ArtistFree(id, first, a)).ToArray();
+            <article class="listing" id="artist-@id">
+                <div class="listing-main">
+                    <div class="property-gallery">
+                        @for (var i = 0; i < 3; i++)
+                        {
+                            @if (i == 0 && artist.Published?.Cover != null)
+                            {
+                                <a href="#artist-@id"><ListingCover Offer="artist.Published" Alt="@artist.Name" /></a>
+                                continue;
+                            }
+                            var photo = (id + i) % 3 + 1;
+                            var url = $"/demo/makeup-{photo}.jpg";
+                            <a href="@url"><img src="@url" loading="lazy" alt="Sample bridal look @photo" /></a>
+                        }
+                    </div>
+                    <div class="listing-copy">
+                        <span class="badge">On location</span>
+                        <h2>@artist.Name</h2>
+                        <p>@(artist.Published?.Description ?? MakeupAppointment.Specialty(id))</p>
+                    </div>
+                    <div class="listing-price">
+                        @package.Name
+                        @foreach (var extra in extras) { <div>+ @extra.Name</div> }
+                        <strong>@(price == 0 ? "By quotation" : BookingList.Money(price))</strong>
+                        <small>@options[0].Minutes min including extras</small>
+                    </div>
+                </div>
+                <h3>Appointments · @first.ToString("dd MMM yyyy")</h3>
+                <nav class="hall-week" aria-label="Availability for @artist.Name">
+                    @for (var offset = 0; offset < 7; offset++)
+                    {
+                        var day = first.AddDays(offset);
+                        var count = options.Count(a => Data.ArtistFree(id, day, a));
+                        <a href="@($"{Path}?arrival={Iso(day)}&{query}#artist-{id}")" aria-current="@(offset == 0 ? "date" : null)">
+                            @day.ToString("ddd dd MMM")
+                            <small>@(count == 0 ? "Unavailable" : $"{count} start times")</small>
+                        </a>
+                    }
+                </nav>
+                @if (free.Length == 0)
+                {
+                    <p>No appointments available. Choose another day or artist.</p>
+                }
+                else
+                {
+                    <form method="post" action="@(Staff ? "/admin/action/makeup-request" : "/booking/add")">
+                        <AntiforgeryToken />
+                        <input type="hidden" name="service" value="makeup" />
+                        <input type="hidden" name="vendor" value="@id" />
+                        <input type="hidden" name="package" value="@package.Key" />
+                        @foreach (var extra in extras) { <input type="hidden" name="extra" value="@extra.Key" /> }
+                        <input type="hidden" name="day" value="@Iso(first)" />
+                        @if (Staff)
+                        {
+                            <label>Customer alias<input name="name" maxlength="80" required /></label>
+                        }
+                        else
+                        {
+                            <input type="hidden" name="revision" value="@Context.Basket()?.Revision" />
+                        }
+                        <label>Time (IST)<select name="time" required>
+                            <option value="">Select a time</option>
+                            @foreach (var slot in free)
+                            {
+                                <option value="@slot.Start.ToString("HH:mm")">@slot.Start.ToString("HH:mm")–@slot.End.ToString("HH:mm")</option>
+                            }
+                        </select></label>
+                        <label>Venue<input name="venue" maxlength="100" required placeholder="Sample venue" /></label>
+                        <label class="requirements">@(price == 0 ? "Describe the look" : "Styling notes (optional)")<input name="details" maxlength="160" required="@(price == 0)" /></label>
+                        <button>@(Staff ? "Add appointment request" : price == 0 ? "Add quote request" : "Add to booking")</button>
+                    </form>
+                }
+            </article>
+        }
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public DemoData Data { get; set; } = default!;
+    [Parameter, EditorRequired] public Vendor[] Vendors { get; set; } = [];
+    [Parameter] public bool Staff { get; set; }
+    [CascadingParameter] private HttpContext Context { get; set; } = default!;
+    [SupplyParameterFromQuery] public DateOnly? Arrival { get; set; }
+    [SupplyParameterFromQuery] public string? Search { get; set; }
+    [SupplyParameterFromQuery] public string? Package { get; set; }
+    [SupplyParameterFromQuery] public string[]? Extra { get; set; }
+    private string Path => Staff ? "/admin/makeup" : "/services/makeup";
+    private static string Iso(DateOnly day) => day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+}

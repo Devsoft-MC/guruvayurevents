@@ -1,4 +1,24 @@
 @using System.Globalization
+@if (Service.Key == "catering")
+{
+    <CateringShop Data="Data" Vendors="Vendors" Staff="Staff" />
+    return;
+}
+@if (Service.Key == "photography")
+{
+    <PhotographyShop Data="Data" Vendors="Vendors" Staff="Staff" />
+    return;
+}
+@if (Service.Key == "makeup")
+{
+    <MakeupShop Data="Data" Vendors="Vendors" Staff="Staff" />
+    return;
+}
+@if (Service.Key == "halls")
+{
+    <HallShop Data="Data" Vendors="Vendors" Staff="Staff" />
+    return;
+}
 @{
     var today = DemoData.Today;
     var arrival = Arrival ?? today;
@@ -13,7 +33,7 @@
     <div class="catalogue-links">
         <a href="@(Staff ? "/admin" : "/")">← All services</a>
         @if (Service.Operator(Operations) is { } owner) { <strong>@owner</strong> }
-        @if (Staff && Stays) { <a href="/admin/rooms">Rooms &amp; rates</a> }
+        @if (Staff && Stays && StaffAccessRules.PageAllowed(Context.User.Role(), "rooms")) { <a href="/admin/rooms">Rooms &amp; rates</a> }
         @if (Staff) { <a href="#requests">View booking requests ↓</a> }
     </div>
     <form method="get" class="catalogue-search" action="@PagePath">
@@ -24,7 +44,7 @@
             <label>Check-out<input type="date" name="departure" value="@Iso(departure)" min="@Iso(today.AddDays(1))" required /></label>
             <label>Room type<select name="roomType">
                 <option value="">All types</option>
-                @foreach (var type in Data.Rooms.Where(r => Vendors.Any(v => v.Approved && v.Id == r.VendorId)).Select(r => r.Type).Distinct())
+                @foreach (var type in Data.Rooms.Where(r => Vendors.Any(v => v.Listed && v.Id == r.VendorId)).Select(r => r.Type).Distinct())
                 { <option selected="@(RoomType == type)">@type</option> }
             </select></label>
         }
@@ -48,7 +68,7 @@
         @if (listings.Length == 0)
         {
             <p>No matching listings. Try another search or date.</p>
-            @if (Staff && Service.VendorCategory != null) { <a href="/admin/vendors">Review approved vendors →</a> }
+            @if (Staff && Service.VendorCategory != null && StaffAccessRules.PageAllowed(Context.User.Role(), "vendors")) { <a href="/admin/vendors">Review approved vendors →</a> }
         }
         @foreach (var item in listings)
         {
@@ -57,7 +77,11 @@
                 <div class="listing-main">
                     @if (Stays && !Staff)
                     {
-                        <a class="cover-link" href="@propertyUrl"><img src="@($"/demo/stays-{(item.Photo - 1) % 3 + 1}.jpg")" alt="@item.Title" /></a>
+                        var live = Vendors.FirstOrDefault(v => v.Id == item.VendorId)?.Published;
+                        <a class="cover-link" href="@propertyUrl">
+                            @if (live?.Cover != null) { <ListingCover Offer="live" Alt="@item.Title" /> }
+                            else { <img src="@($"/demo/stays-{(item.Photo - 1) % 3 + 1}.jpg")" alt="@item.Title" /> }
+                        </a>
                     }
                     else
                     {
@@ -68,6 +92,7 @@
                         @if (Stays && !Staff) { <h2><a href="@propertyUrl">@item.Title</a></h2> }
                         else { <h2>@item.Title</h2> }
                         <p>@item.Description</p>
+                        @if (Stays) { <p>@Vendors.FirstOrDefault(v => v.Id == item.VendorId)?.Published?.Description</p> }
                     </div>
                     <div class="listing-price">
                         @if (item.Price is int price)

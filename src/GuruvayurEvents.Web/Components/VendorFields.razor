@@ -11,7 +11,8 @@ else
 }
 <label>Contact person<input name="contact" value="@Record?.Contact" maxlength="80" /></label>
 <label>Phone<input type="tel" name="phone" value="@Record?.Phone" maxlength="25" /></label>
-<label>Email<input type="email" name="email" value="@Record?.Email" maxlength="150" /></label>
+<label>Email<input type="email" name="email" value="@Record?.Email" maxlength="150" required="@RequireEmail" /></label>
 @code {
+    [Parameter] public bool RequireEmail { get; set; }
     [Parameter] public Vendor? Record { get; set; }
 }

@@ -1,0 +1,152 @@
+@using System.Globalization
+@{
+    var first = Arrival ?? DemoData.Today.AddDays(1);
+    var package = CoveragePackage.All.FirstOrDefault(p => p.Key == Package) ?? CoveragePackage.All[0];
+    var hours = Hours is int requested && package.Durations.Contains(requested) ? requested : package.Hours;
+    var studios = Vendors.Where(v => v.Service == "Photography" && v.Listed &&
+        (v.Name + " " + CoveragePackage.Specialty(v.Id)).Contains(Search?.Trim() ?? "", StringComparison.OrdinalIgnoreCase)).ToArray();
+    var options = CoveragePackage.Starts(hours).Select(t => new PhotoShoot(t, hours, package.Key, "", "")).ToArray();
+    var price = package.Total(hours);
+}
+<div class="catalogue photo-shop">
+    <div class="catalogue-links">
+        <a href="@(Staff ? "/admin" : "/")">← All services</a>
+        @if (Staff) { @if (StaffAccessRules.PageAllowed(Context.User.Role(), "vendors")) { <a href="/admin/vendors">Manage studios</a> } <a href="#requests">Shoot schedule ↓</a> }
+    </div>
+    <section id="coverage">
+        <h2>Photography &amp; videography packages</h2>
+        <p>Sample rates are shown below. Each studio lists its own total for the selected coverage.</p>
+        <nav class="coverage-options" aria-label="Coverage packages">
+            @foreach (var plan in CoveragePackage.All)
+            {
+                <a href="@Link(plan, plan.Hours, first, "coverage")" aria-current="@(plan == package ? "true" : null)">
+                    <strong>@plan.Name</strong>
+                    <small>@plan.Deliverables</small>
+                    <span>@(plan.Price == 0 ? "1–12 hours · By quotation" : $"{plan.Hours} hours · {BookingList.Money(plan.Price)}")</span>
+                </a>
+            }
+        </nav>
+    </section>
+    <form class="catalogue-search" method="get" action="@(Path + "#studios")">
+        <input type="hidden" name="package" value="@package.Key" />
+        <label>Coverage length<select name="hours">
+            @foreach (var duration in package.Durations)
+            {
+                <option value="@duration" selected="@(duration == hours)">@duration @(duration == 1 ? "hour" : "hours") @(price == 0 ? "" : "· " + BookingList.Money(package.Total(duration)))</option>
+            }
+        </select></label>
+        <label>Studio or specialty<input type="search" name="search" value="@Search" placeholder="Studio name, candid…" /></label>
+        <label>Event date<input type="date" name="arrival" min="@Iso(DemoData.Today)" value="@Iso(first)" required /></label>
+        <button>Check availability</button>
+    </form>
+    <p class="refresh-coverage" role="status">Check availability again to see start times for the new coverage length.</p>
+    <div class="line" id="studios">
+        <strong>@studios.Length matching @(studios.Length == 1 ? "studio" : "studios") · Guruvayur</strong>
+        <a href="@Path">Clear filters</a>
+    </div>
+    <small>Sample portfolios, packages and prices. Times are in IST. Only staff confirmation reserves a crew.</small>
+    @if (first < DemoData.Today || first.DayNumber > DateOnly.MaxValue.DayNumber - 6)
+    {
+        <p role="alert">Choose a current or future week.</p>
+    }
+    else if (studios.Length == 0)
+    {
+        <p>No matching studios. Try another specialty or clear the filters.</p>
+    }
+    else
+    {
+        @foreach (var studio in studios)
+        {
+            var id = studio.Id;
+            var free = options.Where(s => Data.StudioFree(id, first, s)).ToArray();
+            <article class="listing" id="studio-@id">
+                <div class="listing-main">
+                    <div class="property-gallery">
+                        @for (var i = 0; i < 3; i++)
+                        {
+                            @if (i == 0 && studio.Published?.Cover != null)
+                            {
+                                <a href="#studio-@id"><ListingCover Offer="studio.Published" Alt="@studio.Name" /></a>
+                                continue;
+                            }
+                            var photo = (id + i) % 3 + 1;
+                            var url = $"/demo/photography-{photo}.jpg";
+                            <a href="@url"><img src="@url" alt="Sample wedding portfolio photo @photo" loading="lazy" /></a>
+                        }
+                    </div>
+                    <div class="listing-copy">
+                        <span class="badge">Wedding studio</span>
+                        <h2>@studio.Name</h2>
+                        <p>@(studio.Published?.Description ?? CoveragePackage.Specialty(id))</p>
+                        <small>@package.Deliverables</small>
+                    </div>
+                    <div class="listing-price">
+                        @package.Name
+                        <strong>@(price == 0 ? "By quotation" : BookingList.Money(package.Total(hours, studio)))</strong>
+                        <small>@hours @(hours == 1 ? "hour" : "hours") of coverage</small>
+                    </div>
+                </div>
+                <h3>Coverage · @first.ToString("dd MMM yyyy")</h3>
+                <nav class="hall-week" aria-label="Coverage availability for @studio.Name">
+                    @for (var offset = 0; offset < 7; offset++)
+                    {
+                        var day = first.AddDays(offset);
+                        var count = options.Count(s => Data.StudioFree(id, day, s));
+                        <a href="@Link(package, hours, day, $"studio-{id}")" aria-current="@(offset == 0 ? "date" : null)">
+                            @day.ToString("ddd dd MMM")
+                            <small>@(count == 0 ? "Unavailable" : $"{count} start times")</small>
+                        </a>
+                    }
+                </nav>
+                @if (free.Length == 0)
+                {
+                    <p>No coverage available. Choose another date or studio.</p>
+                }
+                else
+                {
+                    <form method="post" action="@(Staff ? "/admin/action/photo-request" : "/booking/add")">
+                        <AntiforgeryToken />
+                        <input type="hidden" name="service" value="photography" />
+                        <input type="hidden" name="vendor" value="@id" />
+                        <input type="hidden" name="package" value="@package.Key" />
+                        <input type="hidden" name="hours" value="@hours" />
+                        <input type="hidden" name="day" value="@Iso(first)" />
+                        @if (Staff)
+                        {
+                            <label>Customer alias<input name="name" maxlength="80" required /></label>
+                        }
+                        else
+                        {
+                            <input type="hidden" name="revision" value="@Context.Basket()?.Revision" />
+                        }
+                        <label>Time (IST)<select name="time" required>
+                            <option value="">Select a time</option>
+                            @foreach (var slot in free)
+                            {
+                                <option value="@slot.Start.ToString("HH:mm")">@slot.Start.ToString("HH:mm")–@slot.End.ToString("HH:mm")</option>
+                            }
+                        </select></label>
+                        <label>Venue<input name="venue" maxlength="100" required placeholder="Sample venue" /></label>
+                        <label class="requirements">@(price == 0 ? "Required shots and deliverables" : "Shot list (optional)")<input name="details" maxlength="200" required="@(price == 0)" /></label>
+                        <button>@(Staff ? "Add shoot request" : price == 0 ? "Add quote request" : "Add to booking")</button>
+                    </form>
+                }
+            </article>
+        }
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public DemoData Data { get; set; } = default!;
+    [Parameter, EditorRequired] public Vendor[] Vendors { get; set; } = [];
+    [Parameter] public bool Staff { get; set; }
+    [CascadingParameter] private HttpContext Context { get; set; } = default!;
+    [SupplyParameterFromQuery] public DateOnly? Arrival { get; set; }
+    [SupplyParameterFromQuery] public string? Search { get; set; }
+    [SupplyParameterFromQuery] public string? Package { get; set; }
+    [SupplyParameterFromQuery] public int? Hours { get; set; }
+    private string Path => Staff ? "/admin/photography" : "/services/photography";
+    private static string Iso(DateOnly day) => day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+    private string Link(CoveragePackage plan, int hours, DateOnly day, string anchor) =>
+        $"{Path}?package={plan.Key}&hours={hours}&arrival={Iso(day)}&search={Uri.EscapeDataString(Search ?? "")}#{anchor}";
+}

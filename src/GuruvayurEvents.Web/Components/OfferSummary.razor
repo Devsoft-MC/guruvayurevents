@@ -1,0 +1,11 @@
+<ListingCover Offer="Offer" />
+<p>@Offer.Description</p>
+@if (Offer.Quantity > 0) { <p>@Offer.RoomType · @Offer.Quantity rooms</p> }
+@foreach (var field in VendorOffer.Fields(Service))
+{
+    <p>@field.Value · @BookingList.Money(Offer.Prices[field.Key])</p>
+}
+@code {
+    [Parameter, EditorRequired] public VendorOffer Offer { get; set; } = default!;
+    [Parameter, EditorRequired] public string Service { get; set; } = "";
+}

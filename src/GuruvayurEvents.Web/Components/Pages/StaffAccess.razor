@@ -2,7 +2,7 @@
 @inject IServiceProvider Services
 
 @inject IWebHostEnvironment Environment
-@if (Environment.IsStaging() && Services.GetService<DemoStore>() != null)
+@if ((Environment.IsStaging() || Environment.IsProduction()) && Services.GetService<IEnquiryStore>() != null)
 {
     <PageTitle>Staff access | Guruvayur Events</PageTitle>
     <div class="storefront staff-access">
@@ -30,15 +30,32 @@ else if (Services.GetService<DemoStore>() != null)
         {
             <p class="notice problem" role="alert">Your shortcut has expired or is invalid. Choose the latest staff.html from the project folder.</p>
         }
-        <p>Choose your private <strong>staff.html</strong> file to open the dashboard in this browser.</p>
-        <form id="staff-access" method="post" action="/demo-staff">
-            <input name="key" type="hidden" />
-            <label>Private staff shortcut<input type="file" accept=".html" required /></label>
-            <button>Open staff dashboard</button>
+        @if (Failed == "true") { <p role="alert">Incorrect username or password, or account unavailable.</p> }
+        @if (Created == "true") { <p role="status">Super Admin login created. Sign in with your new credentials.</p> }
+        @if (Changed == "true") { <p role="status">Password changed. Sign in again.</p> }
+        <form method="post" action="/staff-login" data-enhance="false" class="staff-login">
+            <AntiforgeryToken />
+            <label>Username<input name="username" maxlength="40" autocomplete="username" required /></label>
+            <label>Password<input name="password" type="password" maxlength="256" autocomplete="current-password" required /></label>
+            <button>Sign in</button>
         </form>
-        <p role="alert" id="staff-error" hidden>Choose the current staff.html file from the folder below.</p>
-        <p>Find the file in <code>src/GuruvayurEvents.Web/artifacts/</code> or open it directly in your browser.</p>
-        <p class="note">Keep this file private. This browser remembers staff access for 14 days. Sign out before sharing it.</p>
+        <a href="/vendor" data-enhance-nav="false">Vendor sign-in and registration →</a>
+        <p>Ask the owner to create your login or reset your password.</p>
+        @if (Services.GetRequiredService<DemoStore>().NeedsOwner)
+        {
+        <details>
+            <summary>Owner access · Private shortcut</summary>
+            <p>Choose your private <strong>staff.html</strong> file to open the dashboard in this browser.</p>
+            <form id="staff-access" method="post" action="/demo-staff">
+                <input name="key" type="hidden" />
+                <label>Private staff shortcut<input type="file" accept=".html" required /></label>
+                <button>Open staff dashboard</button>
+            </form>
+            <p role="alert" id="staff-error" hidden>Choose the current staff.html file from the folder below.</p>
+            <p>Find the file in <code>src/GuruvayurEvents.Web/artifacts/</code> or open it directly in your browser.</p>
+            <p class="note">Keep this file private. This browser remembers staff access for 14 days. Sign out before sharing it.</p>
+        </details>
+        }
         <a href="/">Return to customer website</a>
     </div>
     <script src="/staff-access.js"></script>
@@ -48,5 +65,8 @@ else
     <h1>Page not found</h1>
 }
 @code {
+    [SupplyParameterFromQuery] public string? Failed { get; set; }
+    [SupplyParameterFromQuery] public string? Created { get; set; }
+    [SupplyParameterFromQuery] public string? Changed { get; set; }
     [SupplyParameterFromQuery] public string? Expired { get; set; }
 }
